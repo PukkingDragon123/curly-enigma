@@ -86,6 +86,12 @@ if (!only || only === 'town' || only === 'mine') {
   await wait(1500);
   await shot('town-hud');
 }
+if (!only || only === 'forge') {
+  await ev(() => window.__game.goto('forge', { from: 'home' }));
+  await settle('forge');
+  await wait(1500);
+  await shot('forge-hud');
+}
 console.log(errors.length ? errors.slice(0, 8).join('\n') : 'no errors');
 await browser.close();
 await server.close();
