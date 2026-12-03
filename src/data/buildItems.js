@@ -48,9 +48,6 @@ export const BUILD_ITEMS = {
     desc: 'Earth goes where it\'s told.' },
   spade_steel: { name: 'Steel Spade', cat: 'tool', slot: 'spade', tier: 4, power: 3.6, price: 8000, value: 2000, icon: { k: 'btool', t: 'spade', c: 0xc6d2de },
     desc: 'Goes through clay like cake.' },
-  // the belt's build slot (wave 16): the hammer that puts up pieces at home and blocks below
-  builder_hammer: { name: 'Builder\'s Hammer', cat: 'tool', slot: 'build', tier: 1, value: 0, icon: { k: 'btool', t: 'hammer', c: 0x9aa0a8 },
-    desc: 'Builds at home and below. Hold Q to choose.' },
   shears: { name: 'Pruning Shears', cat: 'tool', slot: 'shears', tier: 2, power: 1.5, price: 180, value: 45, icon: { k: 'btool', t: 'shears', c: 0x9aa0a8 },
     desc: 'Snips vines whole. Without, they tear.' },
 };

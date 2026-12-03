@@ -405,6 +405,7 @@ export class HomeWake {
   bedsideFor() {
     const bed = this.wakeBed, c = this.cam, star = this.star;
     let hx, hz;
+    if (bed?.bedroll && bed.lie?.starAt) return { ...bed.lie.starAt }; // (the bed nook is small: he leans in from the doorway)
     if (bed?.bedroll) { const l = bed.lie, yaw = l.yaw || 0; hx = l.x - Math.sin(yaw) * 0.5; hz = l.z - Math.cos(yaw) * 0.5; } // (the head end)
     else { const end = this.besideBed(bed) || c; hx = end.x; hz = end.z; }
     const from = star?.wakeFrom || star?.pos || { x: hx, z: hz - 1 };

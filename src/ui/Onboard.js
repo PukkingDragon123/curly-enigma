@@ -8,7 +8,7 @@
 //     the HUD pieces / entry points behind it; unlock(id) (ui.unlock) lets one in (the piece fades up
 //     quietly once it can be seen), isUnlocked(id) (ui.isUnlocked, state.unlocked) asks. The entry
 //     points ask too: ui.openInventory / openBook (and its tabs) / openIndex / openSurvey / openSkills /
-//     openUpgrades / openShop, the hotbar's slots (src/ui/Belt.js), the home's build mode, the
+//     openUpgrades / openShop, the hotbar's slots (src/ui/Belt.js), the mine's block building, the
 //     skill feedback, the discovery cards. Where each is granted: the lessons (src/home/lessons.js,
 //     src/forge/tutorial.js, src/deep/FirstDig.js); the lessons' end or a skip → unlockAll().
 //     Old saves past the lessons (onboard done, lesson 'done' or skipped) have everything; one in the
@@ -67,7 +67,7 @@ export const UNLOCKS = {
   lore: 'the lore tab (the lessons\' end)',
   snack: 'the snack button, food charms (the lessons\' end)',
   hotbar: 'every hotbar slot, empty ones too (the lessons\' end)',
-  build: 'building: the home\'s build mode, the hotbar\'s build slot (the lessons\' end)',
+  build: 'the hotbar\'s block slot, building in the mine (the lessons\' end)',
   upgrades: 'the Miners\' Board (the lessons\' end)',
   shops: 'shop counters (the lessons\' end)',
 };
@@ -274,6 +274,7 @@ export class Onboard {
 
   /** Has the tutorial introduced this yet? (No unlocks saved: everything is.) */
   isUnlocked(id) {
+    if (id === 'skills' && !this.game.state.data.flags?.skillTree) return false; // (wave 22: Old Star hands it over: home/skillReveal.js)
     const u = this.unlocks;
     return !u || !!u.all || !!u[id];
   }

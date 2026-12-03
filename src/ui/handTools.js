@@ -39,7 +39,7 @@ export class HandTools {
   item(kind = this.kind) {
     const st = this.g.state, s = hotStack(st, this.slot);
     if (!s) return null;
-    if (s.tool) return s.tool === 'build' ? (st.owns('builder_hammer') ? refItem(st, 'build') : null) : st.equipped(s.tool);
+    if (s.tool) return s.tool === 'build' ? (st.unlocked?.('build') !== false ? refItem(st, 'build') : null) : st.equipped(s.tool);
     return s.w ? null : ITEMS[s.id] || null;
   }
 
@@ -74,8 +74,8 @@ export class HandTools {
       const s = bar[i], key = String(i + 1);
       if (!s) { slots.push({ icon: iconURL('pick_rusty'), key, label: '', off: true, empty: true }); continue; }
       if (!s.tool) { slots.push({ icon: iconURL('pick_rusty'), key, label: '' }); continue; } // (Belt draws the stack)
-      const it = refItem(st, s.tool), has = s.tool === 'build' ? st.owns('builder_hammer') : !!st.equipped(s.tool);
-      slots.push({ icon: itemVox.src(it?.id || KIND_ICON[s.tool]), key, label: has ? (s.tool === 'build' ? 'Builder\'s Hammer' : it?.name || '') : '', off: !has });
+      const it = refItem(st, s.tool), has = s.tool === 'build' ? st.unlocked?.('build') !== false : !!st.equipped(s.tool);
+      slots.push({ icon: itemVox.src(it?.id || KIND_ICON[s.tool]), key, label: has ? (s.tool === 'build' ? 'Blocks' : it?.name || '') : '', off: !has });
     }
     this.g.ui.setHotbar(slots, this.slot, (i) => this.tap(i));
   }
@@ -114,26 +114,14 @@ export class HandTools {
     (window.requestIdleCallback || ((f) => setTimeout(f, 60)))(next, { timeout: 1500 });
   }
 
-  /** off: a cutscene, build mode... the belt goes away and the paws are left alone. */
+  /** off: a cutscene... the belt goes away and the paws are left alone. */
   update(dt, busy = false, off = false) {
     const g = this.g, inp = g.input, rig = this.s.rig;
     if (!rig) return;
     if (off) { if (this._sig !== 'off') { this._sig = 'off'; this.swing = null; this.stopLoop(); g.ui.setHotbar(null); } return; }
-    const B = this.s.build; // the home's build mode (src/home/build.js): the Builder's Hammer in the paw
-    const hammering = !!(B?.active && this.kind === 'build');
     if (!busy) {
       for (let k = 0; k < HOTBAR_N; k++) if (inp.pressed('Digit' + (k + 1))) this.select(k);
-      if (inp.mouse.wheel && !hammering) this.select(this.slot + Math.sign(inp.mouse.wheel), Math.sign(inp.mouse.wheel));
-    }
-    if (B) {
-      // taking the hammer out of its loop is building; picking another loop puts it away
-      const kind = this.kind;
-      if (kind !== this._lastKind) {
-        if (kind === 'build' && !B.active && !busy) B.toggle(true);
-        else if (this._lastKind === 'build' && B.active) B.toggle(false);
-        this._lastKind = kind;
-      }
-      if (B.active) { this.refreshBelt(); this.swing = null; this.stopLoop(); return; }
+      if (inp.mouse.wheel) this.select(this.slot + Math.sign(inp.mouse.wheel), Math.sign(inp.mouse.wheel));
     }
     this.refreshBelt();
     this.holdIt();

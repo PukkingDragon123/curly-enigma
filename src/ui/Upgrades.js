@@ -53,7 +53,8 @@ export function openUpgrades(game, startTab) {
   const skillBtn = el('button', { class: 'ug-skillseal', title: 'Skill tree', 'aria-label': 'Skill tree', onclick: () => { game.audio.play('page'); h.close?.(); setTimeout(() => (ui.openBook ? ui.openBook('skills') : ui.openSkills?.()), 60); } }, [
     el('img', { class: 'pix', src: tokenURL(), alt: '' }), el('span', {}, 'Skills'),
   ]);
-  const side = el('div', { class: 'ug-side' }, [purse, skillBtn, sheet, note]);
+  // (wave 22: no seal until Old Star has handed the skill tree over: home/skillReveal.js)
+  const side = el('div', { class: 'ug-side' }, [purse, ...(st.unlocked?.('skills') ? [skillBtn] : []), sheet, note]);
   const main = el('div', { class: 'ug-main' }, [tabsEl, scroll]);
   const room = el('div', { class: 'ug-room' }, [side, main]);
   const sign = el('div', { class: 'sh-sign ug-sign' }, [el('i', { class: 'sh-chain l' }), el('i', { class: 'sh-chain r' }), el('h2', {}, 'The Miners\' Board')]);

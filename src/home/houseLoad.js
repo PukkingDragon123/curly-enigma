@@ -4,8 +4,8 @@
 // together (StarHouse.assemble). While the scene is waiting for them (its loading screen is up) the
 // main thread takes jobs off the queue too, so a slow or busy worker never holds it up; without
 // workers at all (blocked, or ?houseWorkers=0) the main thread does them all, yielding between
-// jobs. Every finished job is kept (keyed by what it depends on: the notes on the rock, whether the
-// door to Deep Town is open, which alcoves are dug), so coming home again (from the lift, the forge, the kitchen, town)
+// jobs. Every finished job is kept (keyed by what it depends on: the notes on the wall, the rooms'
+// states: roomSlots.js), so coming home again (from the lift, the forge, the kitchen, town)
 // reuses it instead of building it all over, and prebuildHouse(game) can start it early in the
 // workers only (during the journey, on the title) so the camp is ready when you get there.
 //
@@ -14,18 +14,19 @@
 import HouseWorker from './houseWorker.js?worker&inline';
 import { JOBS, runJob } from './houseJobs.js';
 import { loadNotes } from './notes.js';
-import { openNooks, nookKey } from './nooks.js';
+import { roomsKey } from './roomSlots.js';
 
 /**
  * Bump when the house's build changes shape (keys only: nothing is stored across page loads).
  * 11: the camp and your room became one small cave with alcoves you dig out (nooks.js).
  * 12: the rock opens behind Old Star's door once the way to town is found (the old passage).
+ * 13: (wave 22) a small half-timbered house of room modules (roomSlots.js), its front door onto Deep Town.
  */
-const VERSION = 12;
+const VERSION = 13;
 /** Rough relative cost of each job (for the progress bar and to start the big ones first). */
 const COST = { rock: 1.6, west: 1.6, east: 1.4, ways: 0.8 };
 /** What each job depends on (besides the code): the keys of `want` that change it. */
-const DEPENDS = { rock: ['nooks', 'doorOpen'], east: ['notes'], ways: ['doorOpen', 'notes', 'nooks'] };
+const DEPENDS = { rock: ['rooms'], west: ['rooms'], east: ['notes', 'rooms'], ways: ['rooms'] };
 const JOB_TIMEOUT = 60000;
 /** A worker's job still out after this long while a scene waits: this thread builds it too (ms). */
 const STEAL_MS = 7000;
@@ -37,7 +38,7 @@ let runner = null;
 
 /** What the house to build depends on, from the save. */
 export function houseWant(state) {
-  return { doorOpen: !!state.flag('escaped'), notes: loadNotes().length, nooks: nookKey(openNooks(state)) };
+  return { notes: loadNotes().length, rooms: roomsKey(state) };
 }
 
 function jobKey(id, want) {
@@ -86,7 +87,7 @@ export async function loadHouse(want, onProgress = null, opts = {}) {
     return p.then((m) => { tick(id); return m; });
   };
   try {
-    const opt = { doorOpen: want.doorOpen, notes: want.notes, nooks: want.nooks };
+    const opt = { notes: want.notes, rooms: want.rooms };
     const jobs = await Promise.all(jobIds.map((id) => get(id, { kind: 'room', id, opts: opt })));
     const lights = jobs.flatMap((p) => p.lights);
     jobs.push(await get('ways', { kind: 'room', id: 'ways', opts: opt, lights }));

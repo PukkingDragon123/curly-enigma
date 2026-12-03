@@ -103,31 +103,8 @@ export const UPGRADES = {
     req: { up: ['blast', 2] },
   },
 
-  // ───────────── home: the alcoves you dig out round Old Star's cave (src/home/nooks.js) ─────────────
-  // (one level each: dug or not; HomeScene digs it the moment you buy it at home, else it's there next time)
-  nook_bed: {
-    tab: 'home', name: 'Sleeping Alcove', icon: 'bed_straw', badge: 'plus', max: 1,
-    desc: 'The soft rock behind your bedroll. Your bed and trunk move in, with room for furniture.',
-    effect: (l) => l, fmt: (v) => (v ? 'Dug out: yours to furnish' : 'Chalk-marked soft rock'),
-  },
-  nook_store: {
-    tab: 'home', name: 'Storage Nook', icon: 'crate', badge: 'plus', max: 1,
-    desc: 'A dry pocket west of your alcove. For crates and hoarding.',
-    effect: (l) => l, fmt: (v) => (v ? 'Dug out: 20 tiles of floor' : 'Chalk-marked soft rock'),
-    req: { up: ['nook_bed', 1] },
-  },
-  nook_work: {
-    tab: 'home', name: 'Workshop Bay', icon: 'weapon_rack', badge: 'plus', max: 1,
-    desc: 'A bay by the lift. Racks, benches, things you\'re proud of.',
-    effect: (l) => l, fmt: (v) => (v ? 'Dug out: 25 tiles of floor' : 'Chalk-marked soft rock'),
-    req: { up: ['nook_bed', 1] },
-  },
-  nook_pantry: {
-    tab: 'home', name: 'Pantry', icon: 'planter', badge: 'plus', max: 1,
-    desc: 'Cool rock south of your alcove. Jars and planters keep there.',
-    effect: (l) => l, fmt: (v) => (v ? 'Dug out: 12 cool tiles' : 'Chalk-marked soft rock'),
-    req: { up: ['nook_bed', 1] },
-  },
+  // (wave 22: the alcoves you dug out of Old Star's cave are gone with the cave: the house's rooms
+  // are src/home/roomSlots.js, and what was paid for them went back to the save: homeMigrate.js)
 
   // ───────────── the tavern ─────────────
   tavern: {

@@ -138,7 +138,6 @@ export class Menus {
     const bestOre = oreIds.filter((id) => st.count(id) > 0).sort((a, b) => st.count(b) - st.count(a))[0] || 'copper_ore';
     const plans = Object.keys(WEAPON_TYPES).filter((t) => st.owns('bp_' + t)).length;
     const forged = d.weapons.length;
-    const hammerCard = !this.scene.lesson && !st.owns('builder_hammer') && !!pieceOf('hammer_build');
     // (wave 21) the next pick on the ladder, once its pattern is open: its metal and what else it takes
     const nextPick = this.scene.lesson ? null : this.nextPick();
     const pickBadges = nextPick ? partStatus(st, nextPick).ins.map((x) => badge(itemVox.src(x.id), `${x.have}/${x.n}`, x.have >= x.n ? '' : 'miss', ITEMS[x.id]?.name || x.id)) : [];
@@ -155,9 +154,7 @@ export class Menus {
       el('div', { class: 'sm-cards' }, [
         card(itemVox.src('copper_ingot'), 'Smelt', [badge(itemVox.src(bestOre), ores, ores ? '' : 'miss', 'Ore'), badge(itemVox.src('coal'), st.count('coal'), st.count('coal') ? '' : 'miss', 'Coal')], '1', () => this.smeltList(), -1.2, 'tackRed', 0.08),
         card(itemVox.weapon('shortsword', 'iron'), 'Forge', [badge(itemVox.src(bestIngot), ingots, ingots ? '' : 'miss', 'Ingots'), badge(itemVox.src('bp_dagger'), plans, '', 'Plans')], '2', () => this.plan(), 1, 'tackBlue', 0.16),
-        // wave 16: the Builder's Hammer is made here (a forge piece), until you have one
-        hammerCard ? card(itemVox.src('builder_hammer'), 'Hammer', [badge(itemVox.src('copper_ingot'), st.count('copper_ingot'), st.count('copper_ingot') ? '' : 'miss', 'Copper'), badge(itemVox.src('blk_log'), st.count('blk_log'), st.count('blk_log') ? '' : 'miss', 'Log')], '3', () => this.makeHammer(), 0, 'tackRed', 0.24) : null,
-        nextPick ? card(itemVox.src(nextPick), 'Pick', pickBadges, hammerCard ? '4' : '3', () => this.makePick(nextPick), -0.6, 'tackBlue', 0.3) : null,
+        nextPick ? card(itemVox.src(nextPick), 'Pick', pickBadges, '3', () => this.makePick(nextPick), -0.6, 'tackBlue', 0.3) : null,
       ].filter(Boolean)),
       el('div', { class: 'sm-foot' }, [
         link('Look', null, () => { this.game.audio.play('ui_close'); this.hide(); }, 'eye'),
@@ -172,8 +169,7 @@ export class Menus {
     this.keyHandler = (code) => {
       if (code === 'Digit1') this.smeltList();
       if (code === 'Digit2') this.plan();
-      if (code === 'Digit3') { if (hammerCard) this.makeHammer(); else if (nextPick) this.makePick(nextPick); }
-      if (code === 'Digit4' && hammerCard && nextPick) this.makePick(nextPick);
+      if (code === 'Digit3' && nextPick) this.makePick(nextPick);
     };
   }
   /** (wave 21) The next pick to forge: the lowest rung above the best you own, its pattern open. */
@@ -187,10 +183,6 @@ export class Menus {
     const why = partStatus(this.state, id).why;
     if (why) this.game.ui.toast(why, { kind: 'warn', icon: iconURL(id) });
     this.main(true);
-  }
-  /** The hammer card: forge it (a forge piece), or a shake when the copper or the log is missing. */
-  makeHammer() {
-    if (!this.startPart('hammer_build')) this.main(true);
   }
 
   // ---------------------------------------------------------------- the ledger (smelting)

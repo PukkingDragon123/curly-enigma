@@ -1,29 +1,40 @@
-// The mole's scripted moves at home (mixed into HomeScene): the old cage lift in the hall (up to
-// the portal, into the cage, the gate rattles shut, the bell, the lever, down into the dark; rising
-// back up into the hall), and the front door to Deep Town (caved in until the way is found; then it
-// stands open and you walk up the old passage: src/home/passage.js, HomeScene.checkPassage). There
-// is no digging out of the home: the lift is the way down. The first ride down (the mining lesson)
-// is a cutscene of its own (lessonDrop: the lurch, the guttering lantern, the long drop into the
-// dark; a hold skips it).
+// The mole's scripted moves at home (mixed into HomeScene): the old cage lift in the smithy's wall
+// (up to the portal, into the cage, the gate rattles shut, the bell, the lever, down into the dark;
+// rising back up into the smithy), and the round front door straight out onto Deep Town's square.
+// There is no digging out of the home: the lift is the way down. The first ride down (the mining
+// lesson) is a cutscene of its own (lessonDrop: the lurch, the guttering lantern, the long drop
+// into the dark; a hold skips it).
 import * as THREE from 'three';
 import { openLiftPanel, rideTo } from '../fps/lifts.js';
 import { T, HALL, SHAFT } from './units.js';
 import { LIFT } from './lift.js';
+import { pick } from '../core/util.js';
 
 const _v = new THREE.Vector3();
 const ease = (k) => k * k * (3 - 2 * k);
 
 export class HomeMoves {
-  // ------------------------------------------------------------ the old door
-  blockedDoor() {
+  // ------------------------------------------------------------ the front door
+  /** E on the front door: it swings in and you step out onto Deep Town's square (a short iris). */
+  useFrontDoor() {
+    if (this.scripted || this.riding || this.game.transitioning || this.leaving) return false;
+    const stage = this.lessonStage?.(), star = this.star;
+    if (stage && stage !== 'done') {
+      this.game.audio.play('creak', { vol: 0.4 });
+      if (star?.rig && !star.scripted && star.mode !== 'sleep') star.say(pick(['Lessons first. Town\'ll keep.', 'Not yet. Town\'s full of people who\'ll sell you a hat.']), { mood: 'calm' });
+      else this.think('Old Star said lessons first. The town will keep.');
+      return false;
+    }
+    this.leaving = true;
+    const a = this.game.audio, leaf = this.cave.doorLeaf;
+    a.play('door');
+    // the leaf swings in on its left hinge, the square's lamplight through the gap, then out
+    if (leaf) { const y0 = leaf.rotation.y; this.tween(0.5, (k) => { leaf.rotation.y = y0 - (k * k * (3 - 2 * k)) * 1.4; }); }
     const P = this.cave.passage;
-    this.game.audio.play('debris', { vol: 0.5 });
-    this.rig.shake(0.12);
-    this.fx.dust(P.x, HALL.y + 0.7, P.z + 0.4, 8, [0.45, 0.34, 0.24], 0.2);
-    this.fx.grain?.(P.x, HALL.y + 1.0, P.z + 0.3, [0.4, 0.3, 0.2]);
-    this.think('The door opens on a wall of rubble. Deep Town\'s up there somewhere… I\'ll have to find the way round, down in the mine.');
-    const star = this.star;
-    if (star && !star.scripted && star.mode !== 'sleep' && this.lessonStage?.() === 'done') this.later(1.2, () => star.say('Came down the year the old passage fell in. Take the lift: the town gate\'s down in the mine somewhere. Find it from below and we\'ll have a road again.', { mood: 'worried' }));
+    this.addLight?.({ x: P.x, y: HALL.y + 0.9, z: P.z - 0.2, color: 0xffd090, intensity: 1.2, distance: 3, flicker: 0.05, priority: 9 });
+    this.game.state.flag('homeVisited', true);
+    this.later(0.35, () => { this.game.goto('town', { from: 'home' }, { transition: 'iris', center: [0.5, 0.5] }).finally(() => { this.leaving = false; }); });
+    return true;
   }
 
   // ------------------------------------------------------------ the lift

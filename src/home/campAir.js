@@ -220,8 +220,8 @@ export class CampAir {
         fx.spawn({ x: f.x + rand(-0.25, 0.25), y: f.y + 0.32, z: f.z + 0.3 + rand(0, 0.1), vx: rand(-0.03, 0.03), vy: rand(0.12, 0.2), vz: rand(0.02, 0.06), life: rand(2.5, 3.5), size: 0.04, grow: 0.07, color: [0.17, 0.16, 0.16], alpha: 0.12, drag: 0.4, grav: -0.01, swirl: 0.04 });
       }
     }
-    // the caved-in door to Deep Town: grit trickling from its cracked arch now and then, a cold draught through the rubble
-    if (!s.doorOpen && Math.hypot(p.x - FRONT.x, p.z - FRONT.z) < 6) {
+    // (old: grit and a draught through the caved-in door; the door's fine now)
+    if (s.doorRubble && Math.hypot(p.x - FRONT.x, p.z - FRONT.z) < 6) {
       T.grit -= dt;
       if (T.grit <= 0) {
         T.grit = rand(3, 8);

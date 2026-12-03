@@ -167,7 +167,7 @@ export const QUESTS = {
     steps: [
       { id: 'wake', text: 'Get up and meet Old Star', hint: 'The old star-nose poking the fire. He\'s been waiting.', lesson: 'wake', on: { type: 'talk', npc: 'oldstar' } },
       { id: 'pick', text: 'Forge your own pickaxe at his forge', hint: 'No pick, no digging. He\'ll talk you through it.', lesson: 'pick_done', on: { type: 'lesson', step: 'pick_done' }, where: { place: 'home' } },
-      { id: 'lift', text: 'Ride the cage lift down to the mine', hint: 'The old cage in the rock shaft at his camp. "Mind the gate," he says. He always says.', lesson: 'lift', on: [{ type: 'reach', place: 'lift:L0' }], where: { place: 'home' } },
+      { id: 'lift', text: 'Ride the cage lift down to the mine', hint: 'The old cage in the smithy wall, right by his forge. "Mind the gate," he says. He always says.', lesson: 'lift', on: [{ type: 'reach', place: 'lift:L0' }], where: { place: 'home' } },
       { id: 'ore', text: 'Dig out some copper ore', hint: 'Orange specks, in his old dig east of the cage. Dig round the ore, not at it. It comes out in a clump.', lesson: ['mine_ore', 'mine_done'], on: { type: 'ore', id: 'copper_ore' }, where: { place: 'dig' } },
       { id: 'copper', text: 'Bring the copper home to Old Star', hint: 'He\'ll want to see it before it goes in the fire. He likes to sniff it.', lesson: 'copper_home', on: [{ type: 'reach', place: 'home' }, { type: 'talk', npc: 'oldstar' }], need: (st) => has(st, 'copper_ore'), where: { place: 'home' } },
       { id: 'smelt', text: 'Smelt the copper into an ingot', hint: 'Ore in the crucible, pump the bellows, pour when it glows.', lesson: 'forge_smelt', on: { type: 'smelt' }, where: { place: 'home' } },
@@ -193,9 +193,9 @@ export const QUESTS = {
   // ======================================================== Old Star's follow-ups
   os_town: {
     title: 'Down to Deep Town', giver: 'oldstar', kind: 'story', auto: true, requires: ['lessons'],
-    intro: 'There\'s a town down there. Assay office pays fair. Ticket office for the way up. Follow the rail tunnel past the Trading Post, or dig toward the noise.',
+    intro: 'Deep Town\'s right out my front door. Assay office pays fair. Ticket office for the way up.',
     outro: 'Deep Town. Don\'t let the outfitter sell you a hat.',
-    steps: [{ id: 'town', text: 'Find Deep Town', hint: 'Fifteen meters down and a good walk east. The radar knows.', on: { type: 'reach', place: 'town' }, check: (st) => !!st.flag('escaped'), where: { place: 'town' } }],
+    steps: [{ id: 'town', text: 'Go out the front door to Deep Town', hint: 'The round door in the smithy, by the slate.', on: { type: 'reach', place: 'town' }, check: (st) => !!st.flag('escaped'), where: { place: 'town' } }],
     reward: { gold: 150, sp: 1 },
   },
   os_neighbours: {

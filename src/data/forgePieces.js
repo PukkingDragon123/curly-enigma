@@ -12,7 +12,6 @@
 export const FORGE_PIECES = {
   // wave 16: the Builder's Hammer is made, not given: a copper head on a haft split from a log
   // (bonus: Old Star's timber, handed over the first time it's made)
-  hammer_build: { name: 'Builder\'s Hammer', track: 'tool', level: 1, metal: 'copper', ingots: { copper_ingot: 1 }, extra: { blk_log: 1 }, strikes: 5, kg: 0.9, value: 12, gives: 'builder_hammer', bonus: { blk_planks: 8, blk_log: 2 }, desc: 'A copper head on a log-split haft. Pieces go up under it.' },
   pick_first: { name: 'Your First Pickaxe', track: 'tool', level: 1, metal: 'copper', ingots: { copper_ingot: 2 }, strikes: 6, kg: 1.4, value: 20, gives: 'pick_first', desc: 'Copper head, ash haft. Your own work.' },
   pick_copper: { name: 'Bronze Pickaxe', track: 'tool', level: 2, metal: 'bronze', ingots: { bronze_ingot: 2 }, strikes: 7, kg: 1.5, value: 80, gives: 'pick_copper', pick: true, desc: 'Copper and tin, harder than either.' },
   pick_iron: { name: 'Iron Pickaxe', track: 'tool', level: 3, metal: 'iron', ingots: { iron_ingot: 3 }, extra: { clay_heart: 1 }, strikes: 8, quench: true, kg: 1.7, value: 500, gives: 'pick_iron', pick: true, desc: 'Iron round the Clay Warden\'s heart.' },

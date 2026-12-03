@@ -14,6 +14,7 @@ import { PAL } from '../ui/palette.js';
 import { iconCanvas } from '../ui/iconRender.js';
 import { ITEMS } from '../data/items.js';
 import { WAY_CARDS, WARDENS, currentCard, cardDone, cardProgress, wardenBeaten, handIn } from '../data/way.js';
+import { maybeRevealSkills } from './skillReveal.js';
 import { SPOTS } from './spots.js';
 import { T } from './units.js';
 
@@ -286,6 +287,8 @@ export class WayBoard {
     a.play('chisel', { vol: 0.35 });
     this.bounce = 1;
     if (r.filled) sc.later?.(0.5, () => { a.play('success'); this.bounce = 1; });
+    // (wave 22) the second card in: Old Star hands over his skill book (src/home/skillReveal.js)
+    if (r.filled) maybeRevealSkills(sc, 2.2);
     this.redraw();
     st.save();
     return true;

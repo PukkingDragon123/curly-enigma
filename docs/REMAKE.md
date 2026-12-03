@@ -2812,3 +2812,36 @@ middle), plus the **alcoves you dig out** round it.
   home is back), `spots.nooks`; `scene.bedroll` (the bed record the sleep code uses). The e2e's steps are
   unchanged: the build step's tiles fall in your sleeping alcove, granted because the cook lesson unlocked
   building. Screenshots: `shots/home2/` (`before/` the camp, `after/` the cave).
+
+## As built: Old Star's small house (wave 22, house part)
+
+The cave camp, its dug alcoves (`nooks.js`), the old passage to town (`passage.js`) and build mode
+(the Builder's Hammer: `build.js`, `hammer.js`, `pieces.js`) are gone. Home is a small
+half-timbered house of three rooms round the forge (`src/home/roomSlots.js` `HOUSE_ROOMS`; walls,
+floors and ceilings `cosyShell.js`; dressing `house.js`; places `spots.js`):
+- **the smithy** (the heart of it): the forge on the north wall with the bellows and the anvil in
+  front, quench bucket and coal, tools and apron on the east wall, the cage lift in that wall two
+  steps from the anvil (forge → lift → mine), his fleece, his chest (the stash), his notes and the
+  slate on its crate (the Miners' Board), THE WAY UP chalked by the lift, the hole you fell through
+  in the ceiling; the round front door in the south wall.
+- **the hearth** (through a doorway west): his range in its brick inglenook, his rush chair, the
+  plate dresser with his books.
+- **your bed nook** (a wide opening off the smithy): the box bed, the bedside table with the Index
+  Book, your trunk, Marigold's portrait.
+
+The front door is E: it swings in and a short iris puts you on Deep Town's square
+(`moves.js useFrontDoor`; in town `TownScene.goHome` comes back in just inside it). Lessons first:
+until they're done Old Star says so. Going out sets `escaped` (the town is found).
+
+**Rooms are modules** for the construction crew: `state.data.home.rooms = { id: { built, clean,
+level } }` (`homeRooms`, `roomState`, `setRoom` emits `'home'`); `EXPANSION_SLOTS` (pantry,
+bedroom, workshop) are rects with a doorway and a quote, not built in any save yet. The house's
+build key includes `roomsKey(state)` (`houseLoad.js`), so a changed room rebuilds on the next
+visit; `house.js dressRoom` dresses a dirty room (cobwebs, junk) or a cleaned one. The shell only
+builds the base three: an expansion needs its walls in `cosyShell.js` and its collision.
+
+**Old saves** (`homeMigrate.js migrateHome22`, once, flag `home22`): placed furniture and stored
+furniture go to the trunk (a hammered piece refunds its materials), the alcoves' costs come back,
+the hammer goes. **The skill tree waits** (`skillReveal.js`): hidden (book tab, Miners' Board seal,
+XP plaque: `State.unlocked('skills')` wants flag `skillTree`) until the Miners' Board's second card
+or a warden; then, at home, Old Star hands over his skill book. Saves with stamped skills keep it.

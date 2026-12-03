@@ -93,7 +93,7 @@ await step("waking up in Old Star's house", async () => {
   if (!q.includes('lessons')) throw new Error('the lessons quest did not start: ' + JSON.stringify(q));
   await shot('02c-old-star');
 });
-await step('the raptor egg from the journey is in its nest by the bedroll', async () => {
+await step('the raptor egg from the journey is in its nest by your bed', async () => {
   // (the journey wraps it and stows it on his pack; skipped short, it still comes along)
   let r = null;
   for (let i = 0; i < 40 && !(r && r.nest); i++) { await wait(250); r = await page.evaluate(() => ({ egg: window.__game.state.data.egg, nest: window.__game.scene.egg ? { x: window.__game.scene.egg.at.x, z: window.__game.scene.egg.at.z } : null })); }
@@ -532,40 +532,26 @@ await step('mine lift home', async () => {
   await wait(2500);
   await shot('08-home-by-lift');
 });
-await step('home → town on foot: out of the door and up the old passage (no black, no prompt)', async () => {
-  // Old Star's front door stands open once the way is found: walk up the passage and the town
-  // takes over halfway (a seamless switch: the frame is held, never a black screen)
-  const r = await page.evaluate(async () => {
-    const g = window.__game, held = [];
-    const mo = new MutationObserver(() => { if (document.querySelector('.hold-frame')) held.push(1); });
-    mo.observe(document.body, { childList: true, subtree: true });
-    const to = await g.scene.debug.walkToTown();
-    window.__passMo = mo;
-    return { to, iris: g.engine.transition.iris, fade: g.engine.transition.fade, held: held.length };
-  });
-  if (r.to !== 'town') throw new Error('walking up the passage did not reach town: ' + JSON.stringify(r));
+await step('home → town through the front door', async () => {
+  // (wave 22) Old Star's round front door opens straight onto Deep Town's square: E, a short iris
+  // (the test cooked in the kitchen scene and went straight down the mine: the lesson ends on the way home in play)
+  const to = await page.evaluate(() => { const d = window.__game.scene.debug; if (d.lesson() !== 'done') d.lesson('done'); return d.walkToTown(); });
+  if (to !== 'town') throw new Error('the front door did not lead to town: ' + to);
   for (let i = 0; i < 240 && ((await scene()) !== 'town' || (await page.evaluate(() => window.__game.transitioning))); i++) await wait(250);
-  if ((await scene()) !== 'town') throw new Error('not in town after the passage: ' + (await scene()));
-  const t = await page.evaluate(() => { window.__passMo?.disconnect(); const s = window.__game.scene; return { pose: s.debug.pose(), fade: window.__game.engine.transition.fade, iris: window.__game.engine.transition.iris }; });
-  if (t.fade > 0 || t.iris >= 0) throw new Error('the switch went through black: ' + JSON.stringify(t));
-  if (t.pose.u === null) throw new Error('not in the passage after the switch: ' + JSON.stringify(t.pose));
-  await shot('08b-passage-town-side');
-  // and on out under the arch into the street
-  const out = await page.evaluate(() => window.__game.scene.debug.walkOut());
-  if (!(out.z > 2.6)) throw new Error('could not walk out of the burrow door: ' + JSON.stringify(out));
-  await wait(1200);
+  if ((await scene()) !== 'town') throw new Error('not in town after the front door: ' + (await scene()));
+  await wait(1500);
   await shot('08c-out-in-town');
 });
-await step('town → home on foot: in at the burrow door and down the old passage', async () => {
+await step('town → home through the front door', async () => {
   const to = await page.evaluate(() => window.__game.scene.debug.walkHome());
-  if (to !== 'home') throw new Error('walking into the passage did not reach home: ' + to);
+  if (to !== 'home') throw new Error('the door in town did not lead home: ' + to);
   for (let i = 0; i < 240 && ((await scene()) !== 'home' || (await page.evaluate(() => window.__game.transitioning))); i++) await wait(250);
-  if ((await scene()) !== 'home') throw new Error('not home after the passage: ' + (await scene()));
+  if ((await scene()) !== 'home') throw new Error('not home after the front door: ' + (await scene()));
   const p = await page.evaluate(() => window.__game.scene.debug.pose());
-  if (p.u === null) throw new Error('not in the passage after the switch: ' + JSON.stringify(p));
-  await wait(1000);
-  await shot('08d-passage-home-side');
-  // and back up to town the same way (the shops are next)
+  if (!(p.z > -1.7 && p.z < -0.8 && Math.abs(p.x - 6.35) < 0.5)) throw new Error('not just inside the front door: ' + JSON.stringify(p));
+  await wait(1500);
+  await shot('08d-home-front-door');
+  // and back out to town the same way (the shops are next)
   const r = await page.evaluate(() => window.__game.scene.debug.walkToTown());
   if (r !== 'town') throw new Error('second walk to town: ' + r);
   for (let i = 0; i < 240 && ((await scene()) !== 'town' || (await page.evaluate(() => window.__game.transitioning))); i++) await wait(250);
@@ -623,31 +609,18 @@ await step('cooking', async () => {
   await shot('11-cooking');
 });
 await step('home again + sleep', async () => {
-  // the Builder's Hammer is made at the forge first (a forge piece: copper head, a log for the haft)
-  await go('forge', { from: 'home' });
-  await wait(1500);
-  const hm = await page.evaluate(() => {
-    const sc = window.__game.scene;
-    if (sc.activity) sc.endActivity?.();
-    const res = sc.debug.part('hammer_build', { give: true });
-    return { res, owns: window.__game.state.owns('builder_hammer') };
-  });
-  if (!hm.owns) throw new Error('could not forge the Builder\'s Hammer: ' + JSON.stringify(hm));
   await go('home', { from: 'forge' });
   await wait(2000);
-  // first-person burrow hooks: the hammer places a piece, the lift panel lists the mine entrance
+  // (wave 22) no build mode, no Builder's Hammer: the house is three rooms (roomSlots.js); the lift panel lists the mine entrance
   const b = await page.evaluate(() => {
-    const dbg = window.__game.scene.debug;
-    const on = dbg.toggleBuild(true);
-    const spots = [[3, 4], [2, 5], [5, 6], [6, 4], [1, 4]];
-    let placed = null;
-    for (const [x, z] of spots) { const r = dbg.placeAt('stool', x, z, 0); if (r.ok) { placed = r; break; } }
-    const off = dbg.toggleBuild(false);
+    const dbg = window.__game.scene.debug, st = window.__game.state;
+    const rooms = dbg.rooms();
     dbg.interact('Ride the lift');
     const panel = document.body.textContent.includes('Mine entrance');
-    return { on, off, placed: !!placed, panel };
+    return { hammer: st.owns('builder_hammer'), build: !!dbg.toggleBuild, rooms, panel };
   });
-  if (!b.on || b.off || !b.placed) throw new Error('build mode: ' + JSON.stringify(b));
+  if (b.hammer || b.build) throw new Error('build mode is still about: ' + JSON.stringify(b));
+  if (!b.rooms?.smithy?.built || !b.rooms?.kitchen?.built || !b.rooms?.bed?.built) throw new Error('the rooms: ' + JSON.stringify(b.rooms));
   if (!b.panel) throw new Error('the lift panel has no mine entrance');
   await liftPanelShown('home');
   const d0 = await page.evaluate(() => window.__game.state.data.day);
@@ -694,7 +667,20 @@ await step("Old Star's cave: talk, his notes and his chest", async () => {
   if (!got || !got.length) throw new Error('the chest gave nothing');
   await shot('12b-tavern');
 });
-await step('the book: quests, skills, index', async () => {
+await step('the book: quests, skills (once Old Star hands it over), index', async () => {
+  // (wave 22) the skill tree waits for the Miners' Board's second card: then Old Star's moment at home
+  const r = await page.evaluate(async () => {
+    const g = window.__game, st = g.state, s = g.scene;
+    g.ui.closeAllPanels();
+    const hidden = st.unlocked('skills') === false;
+    (st.data.way ||= {}).done = { ...(st.data.way.done || {}), clayworks: st.data.day || 1 };
+    const m = await import('/src/home/skillReveal.js');
+    const played = m.maybeRevealSkills(s, 0.2);
+    for (let i = 0; i < 160 && !st.flag('skillTree'); i++) s.debug.step(1);
+    return { hidden, played, open: st.unlocked('skills') };
+  });
+  if (!r.hidden) throw new Error('the skill tree was open before its time');
+  if (!r.played || !r.open) throw new Error('Old Star did not hand over the skill tree: ' + JSON.stringify(r));
   for (const tab of ['quests', 'skills', 'index']) {
     await page.evaluate((t) => { window.__game.ui.closeAllPanels(); return window.__game.ui.openBook(t); }, tab);
     await wait(1500);

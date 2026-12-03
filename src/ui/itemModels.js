@@ -29,7 +29,6 @@ import { buildClump, ORE, ROCK } from '../deep/clumps/grid.js';
 import { M as MAT } from '../deep/materials.js';
 import { dishMesh } from '../cooking/dishVox.js';
 import { pickGeo, chiselGeo, brushGeo, drillGeo, xrayGeo, stakeGeo, beamGeo } from '../fps/viewmodel/parts.js';
-import { hammerGeo } from '../fps/viewmodel/smith.js';
 import { heldGeo } from '../deep/build/models.js';
 import { explosiveModel } from '../deep/explosives/models.js';
 import { buildFurniture } from '../iso/furniture.js';
@@ -256,7 +255,6 @@ function tool(id) {
   else if (/^xray_/.test(id)) { const r = xrayGeo(id); b.geo(r.geo, { vox: 1 }); if (r.lensGeo) b.geo(r.lensGeo, { vox: 1, glow: 0.6, matrix: new THREE.Matrix4().makeTranslation(...(r.lens || [0, 0, 0])) }); }
   else if (id === 'glow_stake') { const r = stakeGeo(); b.geo(r.geo, { vox: 1 }); if (r.crystalGeo) b.geo(r.crystalGeo, { vox: 1, glow: 0.8 }); }
   else if (id === 'support_beam') b.geo(beamGeo(), { vox: 1 });
-  else if (id === 'builder_hammer') b.geo(hammerGeo(), { vox: 1 });
   else if (it.slot === 'axe' || it.slot === 'spade' || it.slot === 'shears') { const r = heldGeo(id); if (!r) return null; b.geo(r.geo, { vox: 1, unbake: true }); }
   else if (it.cat === 'consumable' && /dynamite|blasting/.test(id)) {
     const m = explosiveModel(it);

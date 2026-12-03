@@ -2,7 +2,7 @@
 //   { kind: 'room', id, opts }           'rock' (the hollow's rock, floor and roof, the dug alcoves),
 //                                        'west', 'east' (what's in them), or 'ways' (the door, your
 //                                        corner, the walls' collision; with `lights`: every job's)
-//   opts: { doorOpen, notes, nooks (nooks.js nookKey of the dug alcoves) }
+//   opts: { notes, rooms (roomSlots.js roomsKey) }
 // runJob(job) → { msg, transfer } (msg is plain data and typed arrays; transfer: their buffers).
 // Nothing here may touch the DOM: a worker has none.
 import * as THREE from 'three';

@@ -40,7 +40,6 @@ import { openTalkMenu } from '../ui/choices.js';
 import { TUT } from '../ui/Onboard.js';
 import { Glint, flare, copperLump, satchel, notebook, rockyLump, chipLump, teachWord } from './tutorFx.js';
 import { StarDemo } from './starDemo.js';
-import { grantNook } from './nooks.js';
 
 const _v = new THREE.Vector3();
 const ease = (k) => k * k * (3 - 2 * k);
@@ -51,7 +50,7 @@ const NEXT = {
   pick: { text: 'A miner without a pick is just a mole with ideas. No pick, no digging. To my <b>forge</b>: we\'ll make you your own.', mood: 'stern', where: 'anvil' },
   mine: { text: 'Copper! The cage drops to the mine entrance. Look for <b>orange specks</b> in the rock and bring me a lump.', mood: 'calm', where: 'lift' },
   forge: { text: 'Copper\'s no good as rock. To the <b>forge</b>: we melt it and hammer you a blade.', mood: 'happy', where: 'anvil' },
-  cook: { text: 'A smith who doesn\'t eat is a skeleton with a hammer. To the <b>fire pit</b>!', mood: 'happy', where: 'fire' },
+  cook: { text: 'A smith who doesn\'t eat is a skeleton with a hammer. To the <b>hearth</b>!', mood: 'happy', where: 'fire' },
 };
 
 /**
@@ -133,8 +132,6 @@ export class HomeLessons {
     if (st.count('coal') < 3) st.addItem('coal', { spill: true, n: 3 });
     if (stage !== 'done') st.addItem('mushroom', { spill: true, n: 2 });
     st.flag('prologue', true);
-    // the soft rock behind your bedroll is yours now (nooks.js): dig it out when you like, no charge
-    grantNook(st, 'nook_bed');
     this.setLesson('done');
     this.endHomeTutor();
     this.lessonAct('skip'); // (src/ui/Onboard.js: everything unlocks)
@@ -146,7 +143,7 @@ export class HomeLessons {
       star.lessonSpot = null;
       star.scripted = false;
       star.nextT = 6;
-      this.starLine(this.nooks?.has('nook_bed') ? 'A know-it-all, eh? Fine by me. Here: a pick, my spare chisel, a bit of coal. Off you go and earn that million: the cage goes down, the coins come up. And come home to sleep.' : 'A know-it-all, eh? Fine by me. Here: a pick, my spare chisel, a bit of coal. Off you go and earn that million. And that chalked rock behind your bedroll is yours: dig yourself a corner.', { mood: 'laugh' });
+      this.starLine('Know-it-all, eh? Fine. A pick, my spare chisel, a bit of coal. Forge, lift, mine. Come home to sleep.', { mood: 'laugh' });
     }
     st.save();
   }
@@ -529,7 +526,7 @@ export class HomeLessons {
         const { line } = tools;
         await this.comeOver(tools, 1.0);
         star.gesture(good ? 'cheer' : 'point', 1.6);
-        await line(good ? `That's a ${w?.name || 'blade'}. A real one. Now feed me: <b>fire pit</b>.` : 'Lumpy. It\'ll sell. Now feed me: <b>fire pit</b>.', good ? 'proud' : 'laugh');
+        await line(good ? `That's a ${w?.name || 'blade'}. A real one. Now feed me: <b>the hearth</b>.` : 'Lumpy. It\'ll sell. Now feed me: <b>the hearth</b>.', good ? 'proud' : 'laugh');
       });
       this.placeStarForLesson();
       this.startHomeTutor('cookGo');

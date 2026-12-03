@@ -1,13 +1,5 @@
-// Small layout helpers for your alcoves: re-seating furniture that no longer fits where it stood
-// (nooks.js does the work: an alcove at a time, storage when there's no room), and finding a free
-// tile beside a piece (to stand up from a bed you've placed...).
-import { reseatNooks, findSpotNooks } from './nooks.js';
-
-/** Re-seat every placed piece that no longer fits the open alcoves `set` (storage if it can't). Returns true if anything moved. */
-export function relocateBlocked(st, set) { return reseatNooks(st, set); }
-
-/** The nearest spot (to x0, y0) in the open alcoves where `id` fits, trying its rotation first. */
-export function findSpot(placed, set, id, r0, uid, x0 = 0, y0 = 0) { return findSpotNooks(placed, set, id, r0, uid, x0, y0); }
+// A small layout helper: a free floor tile beside a piece (to stand up from a bed...). (wave 22: the
+// alcoves and their re-seating are gone with the cave.)
 
 /** A free floor tile beside a placed piece, its front first: { x, z (tile centre), face: {x, z} } or null. */
 export function besideItem(s, rec) {

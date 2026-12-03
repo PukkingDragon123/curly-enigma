@@ -30,7 +30,7 @@ import { installPackArt } from './packArt.js';
 import { itemVox } from './itemVox.js';
 import { installPanelArt } from './panelArt.js'; // (wave 9: cast brass corners and forged studs on the bag)
 
-const TOOL_SLOTS = [['pick', 'Pickaxe', 'pick_rusty'], ['chisel', 'Chisel', 'chisel_basic'], ['brush', 'Brush', 'brush_basic'], ['drill', 'Drill', 'drill_steam'], ['xray', 'X-Ray Lamp', 'xray_lamp'], ['build', 'Hammer', 'builder_hammer']];
+const TOOL_SLOTS = [['pick', 'Pickaxe', 'pick_rusty'], ['chisel', 'Chisel', 'chisel_basic'], ['brush', 'Brush', 'brush_basic'], ['drill', 'Drill', 'drill_steam'], ['xray', 'X-Ray Lamp', 'xray_lamp'], ['build', 'Blocks', 'blk_planks']];
 const GEAR_SLOTS = [['helmet', 'Helmet', 'helmet_basic'], ['gloves', 'Gloves', 'rubber_gloves'], ['suit', 'Suit', 'heat_suit'], ['boots', 'Boots', 'grip_boots'], ['bag', 'Bag', 'bag_small']];
 const BAGS = ['bag_small', 'bag_medium', 'bag_large', 'bag_huge', 'bag_bottomless'];
 const edible = (it) => it && (it.cat === 'food' || it.food);
@@ -70,7 +70,7 @@ export function openBackpack(game, opts = {}) {
   const rack = TOOL_SLOTS.map(([k]) => ({ tool: k }));
   const slotsOf = (c) => (c === 'bag' ? Inv.bag(st) : c === 'trunk' ? Inv.stash(st) : c === 'rack' ? rack : null);
   const capOf = (c) => (c === 'bag' ? Inv.bagSlots(st) : c === 'trunk' ? Infinity : slotsOf(c).length);
-  const hasTool = (k) => (k === 'build' ? st.owns('builder_hammer') : !!st.equipped(k)); // (the hammer is made at the forge)
+  const hasTool = (k) => (k === 'build' ? st.unlocked?.('build') !== false : !!st.equipped(k)); // (the build slot: the mine's blocks)
   const refKey = (k) => refItem(st, k)?.id || KIND_ICON[k];
   const refIcon = (k, size) => itemVox.src(refKey(k), size);
   // the CSS px an item shows at in a pocket / on a sleeve (bigger pockets: wave 19)
