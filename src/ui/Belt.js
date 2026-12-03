@@ -1,10 +1,8 @@
-// The hotbar (ui.setHotbar), Forgeplate kit (wave 22, src/ui/kit/): nine sunk iron sockets on an
-// iron rail at the bottom of the screen, always shown (like Minecraft's): the first nine slots of the
-// inventory (core/hotbar.js). Number keys 1–9, the wheel or a tap pick a slot; the picked socket's rim
-// glows ember and it stands up two art px, its item hops. A socket shows what really sits in it: a
-// tool from the rack, or a stack with its count tag. Items are crisp voxel renders at exactly the
-// size shown (src/ui/iconRender.js iconSized). full(id): a pickup that didn't fit bounces off the
-// rail and the sockets flash ember (no words).
+// The hotbar (ui.setHotbar): nine leather loops on a strap at the bottom of the screen, always
+// shown (like Minecraft's): the first nine slots of the inventory (core/hotbar.js). Number keys
+// 1–9, the wheel or a tap pick a slot; the picked one sits up in a crisp brass frame. A loop shows
+// what really hangs in it: a tool from the rack, or a stack (with its count). full(id): a pickup
+// that didn't fit bounces off the belt and the loops flash red (no words).
 // A new game (src/ui/Onboard.js UNLOCKS): until 'hotbar' is unlocked only the slots holding a tool
 // you have show (your first pick first, then the chisel...), and the build slot waits for 'build';
 // shown(i) says whether slot i is there (DigScene.selectSlot skips the others).
@@ -14,14 +12,9 @@ import { hotbarOf, hotStack } from '../core/hotbar.js';
 import * as Inv from '../core/inventory.js';
 import { stackIcon, stackName, stackKey } from './invGrid.js';
 import { itemVox } from './itemVox.js';
-import { iconSized, onIcon, keyOfURL } from './iconRender.js';
-import { floatIn, ghost } from './floatType.js'; // the held item's name floats
+import { floatIn, ghost } from './floatType.js'; // the held item's name floats (wave 9: no tag behind it)
 import { keepClear } from './uiSolid.js';
-import { K } from './kit/kit.js';
 
-/** Device px of one art px. */
-const apDev = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4) / 2 * Math.min(3, window.devicePixelRatio || 1);
-const ITEM = 32; // art px an item shows at in a socket
 
 export class Belt {
   constructor(ui) {
@@ -30,17 +23,13 @@ export class Belt {
     this.idle = 0;
     this.expanded = true;
     this.hover = false;
+    this.loops = el('div', { class: 'belt-loops' });
     this.label = el('div', { class: 'belt-label' });
-    this.strap = el('div', { class: 'belt-strap', 'data-solid': '' });
-    this.loops = this.strap;
+    this.strap = el('div', { class: 'belt-strap' }, [el('i', { class: 'belt-buckle' }), this.loops, el('i', { class: 'belt-tip' })]);
     this.el = el('div', { class: 'belt', hidden: true }, [this.label, this.strap]);
     ui.hud.append(this.el);
-    installPackArt(document.documentElement); // (the pockets' and counts' art for the panels' slot grids, until agent B moves them to the kit)
-    // a socket whose item hadn't rendered yet takes the crisp render when it lands
-    onIcon(() => {
-      if (this._waitT || !this.nodes?.some((n) => n.wait)) return;
-      this._waitT = setTimeout(() => { this._waitT = 0; if (this.raw && !this.el.hidden) { this._sig = null; this.set(this.raw, this.sel, this.onPick); } }, 120);
-    });
+    installPackArt(this.el); // (the loops' and the strap's leather)
+    installPackArt(document.documentElement); // (wave 19: the pockets' and counts' art for every slot grid: chests, the trunk...)
     this.el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { this.hover = true; this.expand(); } });
     this.el.addEventListener('pointerleave', () => { this.hover = false; });
     window.addEventListener('wheel', () => this.poke(), { passive: true });
@@ -64,13 +53,12 @@ export class Belt {
     // with it as things come and go
     const st0 = this.ui.game.state;
     if (st0?.on && this.watched !== st0) { this.watched = st0; st0.on('items', () => { if (this.raw && !this.el.hidden) this.set(this.raw, this.sel, this.onPick); }); }
-    const size = Math.round(ITEM * apDev());
-    const crisp = (key, url) => { const u = key ? iconSized(key, size) : null; return u || url; };
+    const size = itemVox.itemPx('belt');
     slots = slots.map((d, i) => {
       const s = st0?.data?.inv ? hotStack(st0, i) : null;
-      if (!s || s.tool) { const vox = d.icon ? itemVox.keyOf(d.icon) : null; return { ...d, icon: d.icon ? crisp(vox, d.icon) : d.icon, vox }; }
-      const n = Inv.stackN(s), vox = stackKey(s);
-      return { ...d, icon: crisp(vox, stackIcon(s, size)), vox, label: stackName(s), n: n > 1 ? n : undefined, off: false, empty: false, q: s.lots ? Inv.stackQ(s) : undefined };
+      if (!s || s.tool) return { ...d, icon: d.icon ? itemVox.fromIcon(d.icon, size) : d.icon, vox: d.icon ? itemVox.keyOf(d.icon) : null };
+      const n = Inv.stackN(s);
+      return { ...d, icon: stackIcon(s, size), vox: stackKey(s), label: stackName(s), n: n > 1 ? n : undefined, off: false, empty: false, q: s.lots ? Inv.stackQ(s) : undefined };
     });
     this.onPick = onPick;
     this.slots = slots;
@@ -83,29 +71,34 @@ export class Belt {
     const sig = JSON.stringify(slots.map((s, i) => [s.vox || s.icon, s.key, s.off, s.n, s.label, this.hide[i], size]));
     if (sig !== this._sig) {
       this._sig = sig;
-      this.strap.textContent = '';
+      this.loops.innerHTML = '';
       this.nodes = slots.map((s, i) => {
-        const gauge = el('i', { class: 'h-meter', hidden: s.meter === undefined }, [el('b')]);
-        const img = s.empty || !s.icon ? null : el('img', { class: 'pix', src: s.icon, alt: '', draggable: 'false', 'data-vox': s.vox || null });
+        const gauge = el('i', { class: 'gauge', hidden: s.meter === undefined }, [el('b')]);
         const node = el('button', {
-          class: 'k-slot h-slot loop' + (s.off ? ' off' : '') + (s.empty ? ' empty' : ''), title: s.label || '', 'aria-label': s.label || `Slot ${i + 1}`,
-          onclick: (e) => { e.stopPropagation(); this.expand(); if (this.onPick) this.onPick(i); },
+          class: 'loop' + (s.off ? ' off' : '') + (s.empty ? ' empty' : ''), title: s.label || '', 'aria-label': s.label || `Slot ${i + 1}`,
+          onclick: (e) => {
+            e.stopPropagation();
+            if (!this.expanded) { this.expand(); return; }
+            this.expand();
+            if (this.onPick) this.onPick(i);
+          },
         }, [
-          img,
-          el('i', { class: 'k-slot-k' }, s.key || String(i + 1)),
-          s.n !== undefined ? K.badge(s.n) : null,
+          el('span', { class: 'loop-face' }, [s.empty ? null : el('img', { class: 'pix', src: s.icon, alt: '', 'data-vox': s.vox || null }), el('i', { class: 'lip', 'aria-hidden': 'true' })]),
+          s.key ? el('span', { class: 'k' }, s.key) : null,
+          s.n !== undefined ? el('span', { class: 'n' }, String(s.n)) : null,
           gauge,
         ]);
         if (s.meter !== undefined) this.setGauge(gauge, s.meter);
         if (this.hide[i]) node.hidden = true;
-        this.strap.append(node);
-        return { node, gauge, wait: !!(img && s.vox && !keyOfURL(s.icon)) };
+        this.loops.append(node);
+        return { node, gauge };
       });
       this.sel = -1;
     }
     if (sel !== this.sel) {
-      // the picked socket: ember rim, stands up, its item hops (kit/hud.css)
-      this.nodes.forEach((n, i) => { n.node.classList.toggle('sel', i === sel); n.node.classList.toggle('hot', i === sel); });
+      this.nodes.forEach((n, i) => n.node.classList.toggle('sel', i === sel));
+      // (wave 10) the picked loop springs: squashed as it's grabbed, stretched up, settled
+      if (this.sel >= 0) try { this.nodes[sel]?.node.animate?.([{ scale: '1.2 .8' }, { scale: '.9 1.14', offset: 0.35 }, { scale: '1.04 .97', offset: 0.68 }, { scale: '1' }], { duration: 240, easing: 'ease-out' }); } catch { /* no WAAPI scale */ }
       if (this.sel >= 0 || wasHidden) {
         this.expand();
         this.label.classList.remove('flash');
@@ -128,7 +121,7 @@ export class Belt {
     this.label.hidden = !show;
   }
 
-  /** A pickup that didn't fit: it bounces off the rail, the sockets flash ember (no words). */
+  /** A pickup that didn't fit: it bounces off the belt, the loops flash red (no words). */
   full(id) {
     if (this.el.hidden) return;
     this.expand();
@@ -138,7 +131,7 @@ export class Belt {
     clearTimeout(this._nopeT);
     this._nopeT = setTimeout(() => this.strap.classList.remove('nope'), 520);
     if (!id) return;
-    const ico = el('img', { class: 'pix belt-bounce', src: iconSized(id, Math.round(ITEM * apDev())) || itemVox.src(id), alt: '' });
+    const ico = el('img', { class: 'pix belt-bounce', src: itemVox.src(id, itemVox.itemPx('belt')), alt: '' });
     this.strap.append(ico);
     setTimeout(() => ico.remove(), 760);
   }

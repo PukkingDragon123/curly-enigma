@@ -1,59 +1,65 @@
-// Stamina (wave 22, UI agent A: Forgeplate kit, src/ui/kit/): above the hotbar's left end, the
-// mole's own face in an iron chip (src/ui/staminaFace.js: the hero's real voxel head, flat colours,
-// wearing the helmet he has on, rendered at the art grid) and beside it a groove cut in iron:
-//  - stamina is molten brass in the groove (hand-drawn fill tiles, ./kit/art.js FILL); a drop snaps
-//    down and leaves pale hatching that drains after it (and shakes the bar), a refill springs up;
-//    nearly out the brass turns ember and the bar thumps with the heart, the screen edges darken
-//  - afflictions eat the groove from the right: hunger (a docked biscuit) and injury (linen with a
-//    blot soaking through); their length is what stamina can't fill (State.energyCap)
-//  - the face reacts to it all (content, hungry, hurt, tired, dazed; a flinch when hit, a chew when
-//    eating, a grin on a level up)
+// The stamina gauge (replaces the energy lantern), wave 19, hand-drawn: a carved walnut stave with a
+// trough cut along it, iron staples, and on its left end a forged-iron medallion holding the mole's own
+// face, live in 3D (src/ui/staminaFace.js: the hero's real voxel head in flat colours, wearing the
+// helmet he has on). All the 2D is hand-made pixel maps (src/ui/staminaArt.js) placed and tiled at one
+// canvas pixel per art pixel, scaled up whole in CSS; no gloss, no glow, no noise.
+//  - stamina is the amber in the trough (three flat tones, a lit dash drifting along, a cut edge
+//    that sloshes); a drain leaves pale hatching that drains after it (and shakes the stave), a
+//    refill springs up; nearly out the amber turns ember-red and thumps with the heart and the
+//    screen edges darken (hatched)
+//  - afflictions eat the trough from the right: hunger (a bitten biscuit) and injury (a linen
+//    bandage wound round the stave, blood soaking through); their length is what
+//    stamina can't fill (State.energyCap)
+//  - the face reacts to it all: content and blinking when fine, looking down with its tongue out and
+//    the tummy rumbling when hungry, a bandage and winces when hurt, droopy lids, sweat and panting
+//    when tired, lids fluttering and stars circling near a blackout; a flinch when hit, a happy chew
+//    when eating, a grin on a level up
 //  - at 0 underground: blackout(cb) closes the eyes (a hatched vignette and eyelids), cb takes the
 //    mole home, and the eyes blink open in the next scene
-// Every width lands on whole art pixels. Rules: src/core/vitals.js.
+// It rides on the tool belt when the belt is up (between the held tool's name and the strap), at
+// the bottom middle otherwise; it tucks away a moment after it's full and nothing's happening.
+// Rules: src/core/vitals.js. Art: src/ui/staminaArt.js.
 import { el, clamp } from '../core/util.js';
-import { pk } from './staminaArt.js';
+import { GEO, TONE, FILL, EDGE, GHOST, BISCUIT, BITE, BANDAGE, BLOOD, RUMBLE, pk, gaugeLayers } from './staminaArt.js';
 import { MoleFace } from './staminaFace.js';
-import { K } from './kit/kit.js';
-import { bump, shake } from './kit/motion.js';
+import './stamina.css';
 
 const LOW = 0.25; // of the full bar: ember colour, heartbeat
-/** The interface's pixel size (CSS px per --px). */
+/** The interface's pixel size (CSS px per art px). */
 const cssPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 3;
-
-const FACE = 24; // the face picture, art px (in a 32 px chip)
-const GROOVE = 114; // the groove's floor, art px (a 120 px bar less its rims)
 
 export class StaminaBar {
   constructor(hud) {
     this.hud = hud;
     this.game = hud.game;
+    this.px = cssPx();
+    this.L = gaugeLayers();
+    this.cv = el('canvas', { class: 'stam-cv pix', width: this.L.W, height: this.L.H });
+    this.ctx = this.cv.getContext('2d');
+    this.img = this.ctx.createImageData(this.L.W, this.L.H);
+    this.buf = new Uint32Array(this.img.data.buffer);
     this.face = new MoleFace(this.game);
-    this.face.setBox(FACE, FACE, 1);
-    this.faceCv = el('canvas', { class: 'pix', width: FACE, height: FACE });
-    this.faceCtx = this.faceCv.getContext('2d');
-    this.faceChip = K.chip([this.faceCv], 'h-face brass'); // a brass medallion round the face
-    this.gEl = el('i', { class: 'h-g k-fill-ghost' });
-    this.sEl = el('i', { class: 'h-s' });
-    this.huEl = el('i', { class: 'h-hu k-fill-hunger' });
-    this.inEl = el('i', { class: 'h-in k-fill-injury' });
-    this.barEl = el('div', { class: 'k-bar k-bar-cl' }, [el('div', { class: 'k-bar-in' }, [this.gEl, this.sEl, this.huEl, this.inEl])]);
-    this.bar = el('div', { class: 'stam', 'data-solid': '', role: 'meter', 'aria-label': 'Stamina' }, [this.faceChip, this.barEl]);
+    this.face.setBox(GEO.face.w, GEO.face.h, 1);
+    this.bar = el('div', { class: 'stam', 'data-solid': '', role: 'meter', 'aria-label': 'Stamina' }, [this.cv]);
     this.dock = el('div', { class: 'stam-dock free' }, [this.bar]);
     hud.ui.hud.append(this.dock);
     this.veil = new Veil(hud.ui);
+    // shown values (fractions of the full bar) and their springs
     const v = this.read();
     this.s = v.s; this.sv = 0; this.ghost = v.s; this.ghostT = 0;
     this.hu = v.h; this.huv = 0; this.inj = v.i; this.injv = 0;
-    this.t = 0; this.showT = 0;
-    this.shake = 0; this.shakeV = 0;
+    this.t = 0; this.showT = 0; this.shown = false;
+    this.slosh = 0; this.shake = 0; this.shakeV = 0; this.squash = 0; this.squashV = 0;
+    this.flashI = 0; this.flashH = 0; this.gainT = 0;
     this.beatT = 0; this.env = 0;
-    this.w = {};
+    this.parts = [];
+    addEventListener('resize', () => { this.px = cssPx(); });
+    // the face's reactions and its helmet
     const st = this.game.state;
-    st.on?.('skill', (e) => { if (e?.type === 'level' && this.hud.ui.hudMode !== 'none') { this.face.react('level'); bump(this.faceChip, 0.2); } });
+    st.on?.('skill', (e) => { if (e?.type === 'level' && this.hud.ui.hudMode !== 'none') { this.face.react('level'); this.peek(2.6); } });
     st.on?.('equip', (e) => { if (e?.slot === 'helmet') this.face.setHelmet(e.id || null); });
     st.on?.('load', () => this.face.setHelmet(st.data.equip?.helmet || null));
-    this.render();
+    this.render(0);
   }
 
   read() {
@@ -61,25 +67,43 @@ export class StaminaBar {
     return { s: clamp(d.energy / m, 0, 1), h: clamp((d.hunger || 0) / m, 0, 1), i: clamp((d.injury || 0) / m, 0, 1) };
   }
 
-  /** With the hotbar up: ride above its left end; without: bottom middle. */
+  /** With the tool belt up: ride on it; without: bottom middle. */
   setMode(mode) {
     this.mode = mode;
     const belt = this.hud.ui.belt;
     const dockIn = mode !== 'none' && belt?.el && belt.strap && !belt.el.hidden;
     if (dockIn && this.dock.parentNode !== belt.el) { belt.el.insertBefore(this.dock, belt.strap); this.dock.className = 'stam-dock docked'; }
     else if (!dockIn && this.dock.parentNode !== this.hud.ui.hud) { this.hud.ui.hud.append(this.dock); this.dock.className = 'stam-dock free'; }
+    if (mode === 'none') this.show(false);
   }
-  /** (kept for callers: the bar is always up in play) */
+  /** Bring the bar up for a while (t seconds). */
   peek(t = 2.4) { this.showT = Math.max(this.showT, t); }
+  show(on) {
+    if (on === this.shown) return;
+    this.shown = on;
+    this.dock.classList.toggle('show', on);
+  }
 
   /** state 'energy' events: { delta, injury, fed, mend }. */
   onEnergy(e = {}) {
-    const d = e.delta || 0;
-    if (e.injury) { this.kick(4 + Math.min(6, e.injury)); this.face.react('hit'); shake(this.faceChip, 3); }
-    else if (d < -2.5) this.kick(Math.min(5, -d * 0.4));
-    if (e.fed) { this.face.react('eat'); bump(this.barEl, 0.08); }
+    const d = e.delta || 0, c = GEO.ch;
+    if (e.injury) {
+      this.flashI = 1; this.kick(4 + Math.min(6, e.injury)); this.peek(3);
+      this.face.react('hit');
+      const x = this.edgeX(1 - this.hu - this.inj);
+      for (let k = 0; k < 4; k++) this.parts.push({ k: 'drop', x: x + Math.random() * 4, y: c.y0 + Math.random() * 3, vx: (Math.random() - 0.3) * 14, vy: -8 - Math.random() * 10, life: 0.6 });
+    } else if (d < -2.5) { this.kick(Math.min(5, -d * 0.4)); this.peek(2.5); }
+    if (e.fed) {
+      this.squashV -= 9; this.gainT = 0.8; this.flashH = 0.6; this.peek(3.2);
+      this.face.react('eat');
+      const hx = this.edgeX(1 - this.hu);
+      for (let k = 0; k < 6; k++) this.parts.push({ k: 'crumb', x: hx + Math.random() * 6 - 1, y: c.y0 + Math.random() * 4, vx: -5 + Math.random() * 14, vy: -10 - Math.random() * 10, life: 0.7 + Math.random() * 0.3 });
+    }
+    if (e.mend) this.peek(2.5);
   }
-  kick(a) { this.shakeV += (Math.random() < 0.5 ? -1 : 1) * a * 18; }
+  kick(a) { this.shakeV += (Math.random() < 0.5 ? -1 : 1) * a * 18; this.slosh = Math.min(3, this.slosh + a * 0.4); }
+  /** Art x of a fraction of the bar. */
+  edgeX(f) { const c = GEO.ch; return c.x0 + f * (c.x1 - c.x0 + 1); }
 
   /** The eyes close (cb when black), then open once the next scene is in. */
   blackout(cb) { this.veil.blackout(this.game, cb); this.kick(6); }
@@ -88,7 +112,7 @@ export class StaminaBar {
     const st = this.game.state, ui = this.hud.ui;
     this.t += dt;
     this.dockT = (this.dockT || 0) - dt;
-    if (this.dockT <= 0) { this.dockT = 0.25; this.setMode(ui.hudMode); } // (the hotbar comes and goes)
+    if (this.dockT <= 0) { this.dockT = 0.25; this.setMode(ui.hudMode); } // (the belt comes and goes)
     const v = this.read();
     // stamina: a drop snaps down and leaves a ghost; a rise springs up (a little overshoot)
     if (v.s < this.s - 0.0005) {
@@ -96,17 +120,22 @@ export class StaminaBar {
       this.ghostT = 0.45; this.s = v.s; this.sv = Math.min(0, this.sv);
     }
     const rising = v.s >= this.s;
+    // the springs, in small steps (slow frames can't blow them up): a rise (a little overshoot),
+    // the afflictions' lengths, the shake (x) and the squash (y)
     for (let rem = dt; rem > 1e-4; rem -= 1 / 60) {
       const h = Math.min(rem, 1 / 60);
       if (rising) { this.sv += (v.s - this.s) * 260 * h; this.sv *= Math.exp(-16 * h); this.s += this.sv * h; }
       this.huv += (v.h - this.hu) * 300 * h; this.huv *= Math.exp(-18 * h); this.hu += this.huv * h;
       this.injv += (v.i - this.inj) * 300 * h; this.injv *= Math.exp(-18 * h); this.inj += this.injv * h;
       this.shakeV += (-this.shake * 900 - this.shakeV * 22) * h; this.shake += this.shakeV * h;
+      this.squashV += (-this.squash * 700 - this.squashV * 18) * h; this.squash += this.squashV * h;
     }
     if (rising && Math.abs(v.s - this.s) < 0.0005 && Math.abs(this.sv) < 0.01) { this.s = v.s; this.sv = 0; }
     if (this.ghostT > 0) this.ghostT -= dt;
     else this.ghost += (this.s - this.ghost) * (1 - Math.exp(-dt * 7)) - 0.05 * dt;
     if (this.ghost < this.s) this.ghost = this.s;
+    this.slosh *= Math.exp(-dt * 2.2);
+    this.flashI = Math.max(0, this.flashI - dt * 3); this.flashH = Math.max(0, this.flashH - dt * 2); this.gainT = Math.max(0, this.gainT - dt);
     // the heart: lub-dub, quicker the emptier
     const low = st.data.energy / Math.max(1, st.data.maxEnergy);
     const beating = (low < LOW && ui.hudMode !== 'none') || this.veil.on;
@@ -120,46 +149,134 @@ export class StaminaBar {
       const b = this.beatT;
       this.env = Math.exp(-b * 14) + 0.6 * (b > 0.19 ? Math.exp(-(b - 0.19) * 14) : 0);
     } else { this.env = 0; this.beatT = 0.4; }
+    // the screen's edges darken when nearly out (and pulse with the heart)
     this.veil.low = ui.hudMode === 'none' ? 0 : clamp((0.2 - low) / 0.17, 0, 1) * (0.85 + 0.15 * this.env);
     this.veil.update(dt);
-    const visible = ui.hudMode !== 'none';
-    this.face.tick(dt, { s: this.s, h: this.hu, i: this.inj, out: this.veil.on ? Math.max(0.05, this.veil.lid) : 0 }, visible);
-    if (this.face.chew) this.face.chew = false;
+    // shown: while not full, for a moment after anything happens, always when low
+    if (this.showT > 0) this.showT -= dt;
+    const want = ui.hudMode !== 'none' && (this.showT > 0 || low < LOW || v.s < st.energyCap / Math.max(1, st.data.maxEnergy) - 0.01 || Math.abs(this.ghost - this.s) > 0.002);
+    if (want) this.restT = 2.2;
+    else this.restT = (this.restT || 0) - dt;
+    this.show(want || this.restT > 0);
+    const visible = this.shown || this.dock.classList.contains('show');
+    // the face: its timers always run, pictures only while it's on screen
+    this.face.tick(dt, { s: this.s, h: this.hu, i: this.inj, out: this.veil.on ? Math.max(0.05, this.veil.lid) : 0 }, visible && ui.hudMode !== 'none');
+    if (this.face.chew) { this.face.chew = false; this.crumbs(); }
     if (!visible) return;
-    this.render();
+    // the canvas moves by whole art pixels (crisp), squashes, thumps with the heart
+    const px = this.px;
+    const sx = Math.round(this.shake / 2) * px, sq = clamp(this.squash * 0.35, -0.16, 0.16), beat = this.env * 0.04;
+    this.cv.style.transform = `translate(${sx}px, 0) scale(${(1 - sq * 0.6 + beat).toFixed(3)}, ${(1 + sq + beat).toFixed(3)})`;
+    this.render(dt);
   }
 
-  /** Widths in whole art px, the face picture, the shake and the heartbeat. */
-  render() {
-    const G = GROOVE;
-    const hu = Math.round(this.hu * G), inj = Math.round(this.inj * G);
-    const room = Math.max(0, G - hu - inj);
-    const s = Math.min(room, Math.round(this.s * G)), g = Math.min(room, Math.round(this.ghost * G));
-    const set = (k, node, n, prop = 'width') => { if (this.w[k] !== n) { this.w[k] = n; node.style[prop] = `calc(var(--ap) * ${n})`; } };
-    set('s', this.sEl, s); set('g', this.gEl, g); set('hu', this.huEl, hu); set('in', this.inEl, inj); set('inR', this.inEl, hu, 'right');
-    this.huEl.hidden = hu < 1; this.inEl.hidden = inj < 1; this.gEl.hidden = g <= s;
+  /** A few crumbs off the mouth (a chomp). */
+  crumbs() {
+    const f = this.face;
+    const x = GEO.face.x + f.mouth.x + f.bob.x, y = GEO.face.y + f.mouth.y + f.bob.y;
+    for (let k = 0; k < 2; k++) this.parts.push({ k: 'crumb', x: x + Math.random() * 3 - 1, y, vx: Math.random() * 10 - 2, vy: -5 - Math.random() * 5, life: 0.55 });
+  }
+
+  /**
+   * Paint the trough: the base art, then the fills tiled in (amber with its cut edge, the pale
+   * hatching of what was just spent, the biscuit, the bandage and its blood), the face, the rim over
+   * it, the rumble marks and the crumbs. Every pixel comes from the hand-made maps.
+   */
+  render(fdt) {
+    const L = this.L, W = L.W, buf = this.buf, c = GEO.ch, t = this.t, T = TONE;
+    buf.set(L.base);
+    const x0 = c.x0, y0 = c.y0, CW = c.x1 - c.x0 + 1, CH = c.y1 - c.y0 + 1;
     const low = this.s < LOW;
-    if (low !== this._low) { this._low = low; this.bar.classList.toggle('low', low); }
-    const sx = Math.round(this.shake / 3);
-    const beat = this.env > 0.45 ? 1 : 0;
-    const tf = `translateX(calc(var(--ap) * ${sx}))` + (beat ? ' scale(1.02, 1.1)' : '');
-    if (tf !== this._tf) { this._tf = tf; this.barEl.style.transform = tf; }
+    const A = low ? T.ember : T.amber;
+    // on a heartbeat the ember goes up a tone (a recolour, no glow)
+    const up = (low && this.env > 0.45) || this.gainT > 0.4;
+    const tone = (ch) => A[up ? (ch === 'c' ? 'b' : 'a') : ch];
+    const sW = Math.round(this.s * CW), gW = Math.round(this.ghost * CW);
+    const hunX = Math.round(CW * (1 - this.hu)), injX = Math.min(hunX, Math.round(CW * (1 - this.hu - this.inj)));
+    const frame = this.slosh > 0.25 || this.sv > 0.02 ? Math.floor(t * 9) % 3 : Math.floor(t * 1.5) % 2 ? 0 : 1;
+    const drift = Math.floor(t * 5);
+    for (let j = 0; j < CH; j++) {
+      const row = (y0 + j) * W;
+      const eS = sW > 1 ? sW - EDGE[frame][j] : sW;
+      for (let i = 0; i < Math.min(injX, CW); i++) {
+        const idx = row + x0 + i;
+        if (i < eS) {
+          let ch = FILL.rows[j];
+          if (j === 1 && (i + drift) % FILL.period < FILL.dash) ch = 'a';
+          buf[idx] = i >= eS - 1 - (this.gainT > 0 ? 1 : 0) ? (j < 2 ? T.e : A.a) : tone(ch);
+        } else if (i < gW) {
+          if (GHOST[j][i & 3] === 'e' && (this.ghostT > 0 || (i & 1) === 0)) buf[idx] = T.e;
+        }
+      }
+      // hunger: the biscuit, tiled from its right end so it doesn't crawl, bitten at its front
+      for (let i = hunX; i < CW; i++) {
+        const ch = BISCUIT[j][(CW - 1 - i) % BISCUIT[0].length];
+        buf[row + x0 + i] = this.flashH > 0.3 ? T.g : T[ch];
+      }
+      if (this.hu > 0.004) for (let b = 0; b < 3; b++) {
+        const ch = BITE[j][b], i = hunX - 1 + b;
+        if (ch !== '.' && i >= 0 && i < CW) buf[row + x0 + i] = T[ch];
+      }
+    }
+    // injury: the bandage wound round the stave (over its rails too), its frayed front, the blood
+    if (injX < hunX) {
+      const S = GEO.stave;
+      for (let r = 0; r < BANDAGE.length; r++) {
+        const row = (S.y + r) * W;
+        for (let i = injX; i < hunX; i++) {
+          let ch = BANDAGE[r][(x0 + i) % 5];
+          if (i === injX && r > 0 && r < 11) ch = r % 4 === 2 ? 'o' : 'K';
+          if (i === hunX - 1 && this.hu > 0.004) ch = 'K';
+          buf[row + x0 + i] = this.flashI > 0.5 && ch !== 'K' ? T.n : T[ch];
+        }
+      }
+      const blot = BLOOD[this.inj < 0.06 ? 0 : this.inj < 0.14 ? 1 : 2], bw = blot[0].length;
+      if (hunX - injX >= bw + 2) {
+        const bx = x0 + Math.round((injX + hunX - bw) / 2), by = y0 + Math.round((CH - blot.length) / 2);
+        blot.forEach((rw, j) => { for (let i = 0; i < bw; i++) if (rw[i] !== '.') buf[(by + j) * W + bx + i] = T[rw[i]]; });
+      }
+    }
     this.drawFace();
+    // the tummy rumbling: two cut marks shaking beside the medallion
+    if (this.face.rumble > 0.1) {
+      const jit = Math.round(Math.sin(t * 40) * this.face.rumble);
+      for (const mx of [30, 33]) RUMBLE.forEach((rw, j) => { for (let i = 0; i < 2; i++) if (rw[i] === 'e') buf[(GEO.stave.y - 6 + j) * W + mx + i + jit] = T.e; });
+    }
+    // crumbs and drops: single pixels, falling
+    const dtp = Math.min(fdt, 1 / 20);
+    for (let n = this.parts.length - 1; n >= 0; n--) {
+      const p = this.parts[n];
+      p.t = (p.t || 0) + dtp;
+      if (p.t > p.life) { this.parts.splice(n, 1); continue; }
+      p.vy += 60 * dtp; p.x += p.vx * dtp; p.y += p.vy * dtp;
+      const fx = clamp(p.x | 0, 0, W - 1), fy = clamp(p.y | 0, 0, L.H - 1);
+      buf[fy * W + fx] = p.k === 'crumb' ? ((fx & 1) ? T.g : T.f) : T.x;
+    }
+    this.ctx.putImageData(this.img, 0, 0);
   }
 
-  /** The face picture (one picture px per art px), moved by its bob in whole pixels. */
+  /** The face in its medallion: its shadow dims the lamplit patch, then the picture, then the rim over it. */
   drawFace() {
-    const f = this.face, pic = f.pic;
-    if (!pic) return;
-    if (this._ver !== f.version || this._pic !== pic) {
-      this._ver = f.version; this._pic = pic;
-      const cv = this.faceCv;
-      if (cv.width !== pic.w || cv.height !== pic.h) { cv.width = pic.w; cv.height = pic.h; }
-      this.faceCtx.putImageData(new ImageData(new Uint8ClampedArray(pic.u.buffer.slice(0)), pic.w, pic.h), 0, 0);
+    const L = this.L, W = L.W, H = L.H, buf = this.buf, f = this.face, pic = f.pic;
+    if (pic) {
+      const ox = GEO.face.x + f.bob.x, oy = GEO.face.y + f.bob.y, pw = pic.w, ph = pic.h, dim = pk(0x2e1b33), lit = pk(0x4a2b4a);
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+        if (pic.a[y * pw + x] < 255) continue;
+        const fx = ox + x + 1, fy = oy + y + 1, i = fy * W + fx;
+        if (fx >= 0 && fy >= 0 && fx < W && fy < H && L.rec[i] && buf[i] === lit) buf[i] = dim;
+      }
+      for (let y = 0; y < ph; y++) {
+        const fy = oy + y;
+        if (fy < 0 || fy >= H) continue;
+        for (let x = 0; x < pw; x++) {
+          const fx = ox + x, i = fy * W + fx;
+          if (fx < 0 || fx >= W || !pic.a[y * pw + x] || !L.clip[i]) continue;
+          buf[i] = pic.u[y * pw + x];
+        }
+      }
     }
-    const bx = Math.round(f.bob?.x || 0), by = Math.round(f.bob?.y || 0);
-    const tf = `translate(calc(var(--ap) * ${bx}), calc(var(--ap) * ${by}))`;
-    if (tf !== this._ftf) { this._ftf = tf; this.faceCv.style.transform = tf; }
+    const fr = L.front;
+    for (let i = 0; i < fr.length; i++) if (fr[i]) buf[i] = fr[i];
   }
 }
 

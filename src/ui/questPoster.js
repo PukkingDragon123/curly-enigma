@@ -1,5 +1,4 @@
-// The quest poster's pieces (wave 22: the HUD's tracker is a kit card now and uses only posterLook,
-// brief, shortGold and PSFX; the poster art below is left for the quest book: agent B), all drawn by hand as pixel maps: a torn handbill
+// The quest poster's pieces (src/ui/Tracker.js), all drawn by hand as pixel maps: a torn handbill
 // with a woodcut of the quest's goal (src/ui/posterPics.js), the cork patch and the forged nail it
 // hangs on, the scroll under it (turned rods, a parchment strip, twine), progress pips, the ink
 // tick, the scrap a poster leaves on the nail when it's torn off, the direction arrow. Code only
@@ -98,6 +97,7 @@ export function posterArt(id, look, k) {
   }, { res: 1 });
 }
 export const posterRows = (k) => TOP.length + k * MID_H + BOT.length;
+
 /** The bit of a torn-off poster left on the nail (its own paper). */
 const SCRAP = [
   ' hhh hhhh ',

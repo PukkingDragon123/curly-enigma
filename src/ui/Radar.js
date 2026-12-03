@@ -1,19 +1,27 @@
-// The minimap (Forgeplate kit, wave 22: src/ui/kit/): a square iron plate top-right with a dark
-// screen sunk in it, drawn at the art grid (72×72 art px, one canvas px each, nearest-neighbour).
-// Forward is always up. It etches the explored tunnels in brass (water in sea blue, lava in flame,
-// flickering), a sweep arm brightens what it passes, and hand-drawn marks (./kit/art.js MARK) show
-// home, ore, creatures, the quest, lift stations and glow stakes; marks well above or below you show
-// as ▲ / ▼, and home / the town / the quest pin to the screen's edge when out of range. North's brass
-// tab runs round the plate's rim on a spring. Click / tap it (or press M) for the layers below.
+// The radar: a brass hand-held scope with a green phosphor screen, top-left in first person.
+// Forward is always up. It draws the explored map around you, sweeps, and lights up markers:
+// home, the town (an arrow on the rim when it is out of range), ore, danger zones, creatures,
+// lift stations and glow stakes. Markers well above or below you show as ▲ / ▼.
+// Click / tap it (or press M) for the layers below (the underground's layer scene).
 import { el } from '../core/util.js';
-import { MARK, NORTH } from './kit/art.js';
-import { themeColor } from './kit/pal.js';
-import { PAL } from './palette.js';
+import { Px } from './uiArt.js';
+import { nearest } from './palette.js';
+const SNAP = new Map();
+/** A marker's own colour, snapped to the master palette (cached). */
+const snapC = (c) => { if (!SNAP.has(c)) SNAP.set(c, parseInt(nearest('#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6)).hex.slice(1), 16)); return SNAP.get(c); };
+import { RADAR, plotGlyph } from './deepArt.js';
+import { HS } from './hudSprites.js'; // (wave 20: the bezel, glass, fleur and arrows are hand-drawn maps)
+import { hex as P } from './hudPix.js';
 
 export const CELL = { unknown: 0, open: 1, water: 2, lava: 3, rock: 4 };
 const TAU = Math.PI * 2;
+
+// (wave 20: every screen colour is a master-palette colour, src/ui/palette.js, through the HUD legend)
+export const MARK_COLOR = {
+  home: P('H'), town: P('G'), station: P('g'), stake: P('F'), enemy: P('h'), danger: P('r'), ore: P('G'), quest: P('Y'),
+};
+const SCR = { unknown: P('K'), open: P('v'), water: P('z'), lava: P('w'), rock: P('M'), openEdge: P('f'), waterEdge: P('a'), lavaEdge: P('H'), lavaHot: P('h'), ring: P('V'), sweep: P('F'), sweepTail: P('V'), ink: P('K'), you: P('C') };
 export const LEVEL_GAP = 3; // meters above/below before a marker shows ▲ / ▼
-const N = 72, R = N / 2; // the screen, art px
 
 /**
  * Sampler over the provider's explored grid: (worldX, worldZ) → cell value.
@@ -35,28 +43,8 @@ export function gridSampler(data) {
   };
 }
 
-/** #rrggbb → canvas ABGR (little-endian Uint32). */
-const abgr = (h) => { const n = parseInt(h.slice(1), 16); return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255)) >>> 0; };
-// the screen's colours (master palette)
-const C = {
-  glass: abgr(PAL.plum), grid: abgr(PAL.plumMid), shade: abgr(PAL.ink),
-  fill: [0, abgr(PAL.umber), abgr(PAL.deepSea), abgr(PAL.wine), 0],
-  lit: [0, abgr(PAL.brass), abgr(PAL.sea), abgr(PAL.red), 0],
-  edge: [0, abgr(PAL.gold), abgr(PAL.ice), abgr(PAL.flame), 0],
-  lavaHot: abgr(PAL.flameLt), arm: abgr(PAL.goldLt), ring: abgr(PAL.plumLt), danger: abgr(PAL.red), dangerLt: abgr(PAL.flame),
-};
-/** A pixel map as a list of [dx, dy, colour] (centred). */
-const stampOf = (m) => {
-  const out = [], w = m[0].length, h = m.length, ox = Math.floor(w / 2), oy = Math.floor(h / 2);
-  m.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === '.') return;
-    const c = themeColor(ch);
-    if (c) out.push([x - ox, y - oy, (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0]);
-  }));
-  return out;
-};
-const STAMP = Object.fromEntries(Object.entries(MARK).map(([k, m]) => [k, stampOf(m)]));
-STAMP.town = STAMP.home;
+const angDiff = (a, b) => { let d = (a - b) % TAU; if (d < 0) d += TAU; return d; };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
 export class Radar {
   constructor(ui) {
@@ -69,23 +57,21 @@ export class Radar {
     this.heading = 0;
     this.time = 0;
     this.errLogged = false;
-    this.cv = el('canvas', { class: 'pix radar-screen', width: N, height: N });
-    this.ctx = this.cv.getContext('2d');
-    this.img = this.ctx.createImageData(N, N);
-    this.u = new Uint32Array(this.img.data.buffer);
-    this.tag = el('div', { class: 'k-chip radar-tag', hidden: true });
-    // north's tab: rides the plate's rim, swung toward north on a damped spring (it overshoots and
-    // wobbles when you turn fast, trembles a little while you walk, and jumps when tapped)
-    this.north = el('img', { class: 'pix radar-north', src: (() => { const c = document.createElement('canvas'); c.width = NORTH[0].length; c.height = NORTH.length; const g = c.getContext('2d'); const im = g.createImageData(c.width, c.height); const u = new Uint32Array(im.data.buffer); for (const [x, y, col] of stampOf(NORTH)) u[(y + (NORTH.length >> 1)) * c.width + x + (NORTH[0].length >> 1)] = col; g.putImageData(im, 0, 0); return c.toDataURL(); })(), alt: '' });
+    this.screen = new Px(RADAR.screen, RADAR.screen);
+    this.screen.c.className = 'pix radar-screen';
+    this.tag = el('span', { class: 'radar-tag', hidden: true });
     this.el = el('button', {
-      class: 'radar', hidden: true, title: 'Map · M or tap: the layers below', 'aria-label': 'Map: open the layers below',
+      class: 'radar', hidden: true, title: 'Radar · M or tap: the layers below', 'aria-label': 'Radar: open the layers below',
       onclick: () => ui.openSurvey(),
-    }, [this.cv, this.north]);
+    }, [this.screen.c, el('img', { class: 'pix radar-glass', src: HS.radarGlass(), alt: '' }), el('img', { class: 'pix radar-ring', src: HS.radarRing(), alt: '' }), this.tag]);
+    // the north fleur: rides the dial band, swung toward north on a damped spring (it overshoots
+    // and wobbles when you turn fast, trembles a little while you walk, and jumps when tapped)
+    this.north = el('img', { class: 'pix radar-north', src: HS.fleur(), alt: '' }); // (also the depth plaque's crest: --d-fleur, hudSprites)
+    this.el.append(this.north);
     this.nAng = 0;
     this.nVel = 0;
     this.el.addEventListener('pointerdown', () => { this.nVel += (Math.random() < 0.5 ? -1 : 1) * 7; });
-    const col = ui.tr || ui.status?.tr;
-    if (col) { col.prepend(this.el); this.el.after(this.tag); } else ui.hud.append(this.el, this.tag);
+    ui.hud.append(this.el);
   }
 
   /** provider() → { x, y, z, heading, range, explored, markers }. opts.heading: () => yaw, read every frame. */
@@ -137,7 +123,7 @@ export class Radar {
     this.draw();
   }
 
-  /** North sits at the heading's angle (clockwise from up); its tab chases it round the square rim. */
+  /** North sits at the heading's angle (clockwise from the lubber mark); the fleur chases it on a spring. */
   swingNorth(dt) {
     const d = this.data;
     let diff = (this.heading - this.nAng) % TAU;
@@ -146,17 +132,15 @@ export class Radar {
     const step = Math.min(0.05, dt);
     this.nVel += diff * 90 * step;
     this.nVel *= Math.exp(-5.5 * step);
+    // a tremble while walking (the scope bobs in your paw)
     if (d && this._lx !== undefined && Math.hypot(d.x - this._lx, d.z - this._lz) > 0.02) this.nVel += (Math.random() - 0.5) * 0.9;
     if (d) { this._lx = d.x; this._lz = d.z; }
     this.nAng += this.nVel * step;
-    // the point on the rim's middle line (40 art px from the centre, square) in whole art px
-    const sx = Math.sin(this.nAng), sy = -Math.cos(this.nAng), t = 40 / Math.max(Math.abs(sx), Math.abs(sy));
-    const x = Math.round(R + sx * t - 4), y = Math.round(R + sy * t - 4);
-    const k = x * 1000 + y;
-    if (k !== this._nk) { this._nk = k; this.north.style.translate = `calc(var(--ap) * ${x}) calc(var(--ap) * ${y})`; }
+    const deg = ((this.nAng * 180) / Math.PI).toFixed(2);
+    if (deg !== this._nDeg) { this._nDeg = deg; this.north.style.transform = `rotate(${deg}deg) translateY(calc(var(--px) * -22))`; }
   }
 
-  /** "Town 230 m" under the map while the town is beyond the rim. */
+  /** "Town 230 m" under the radar while the town is beyond the rim. */
   updateTag() {
     const d = this.data;
     const town = (d.markers || []).find((m) => m.kind === 'town');
@@ -169,72 +153,106 @@ export class Radar {
     const sig = `${town.label}|${Math.round(dist)}|${dy}`;
     if (sig === this._tagSig) return;
     this._tagSig = sig;
-    this.tag.textContent = `${town.label || 'Town'} ${Math.round(dist)} m` + (Math.abs(dy) > LEVEL_GAP ? ` ${dy < 0 ? '▼' : '▲'}${Math.abs(dy)}` : '');
+    this.tag.innerHTML = '';
+    this.tag.append(`${town.label || 'Town'} ${Math.round(dist)} m`);
+    if (Math.abs(dy) > LEVEL_GAP) this.tag.append(el('img', { class: 'pix', src: HS.tri(dy < 0 ? 'down' : 'up'), alt: dy < 0 ? 'down' : 'up' }), `${Math.abs(dy)}`);
   }
 
-  /** The screen, one canvas px per art px: glass, tunnels, ring, sweep, marks, you. */
   draw() {
-    const d = this.data, u = this.u;
+    const d = this.data, p = this.screen, N = RADAR.screen, R = RADAR.r;
     const range = d.range || 24, mpp = range / R;
     const h = this.heading, ch = Math.cos(h), sh = Math.sin(h);
     const sample = gridSampler(d);
+    const buf = p.d;
+    buf.fill(0);
     const lavaHot = Math.sin(this.time * 5) > 0.3;
-    const a0 = this.sweep - Math.PI / 2;
-    const world = (x, y) => [d.x + (x * ch + y * sh) * mpp, d.z + (-x * sh + y * ch) * mpp];
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = i + 0.5 - R, y = j + 0.5 - R;
-      const [wx, wz] = world(x, y);
-      const val = sample(wx, wz);
-      let c;
-      if (val === 1 || val === 2 || val === 3) {
-        let e = false;
-        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const [ax, az] = world(x + ox, y + oy);
-          const nv = sample(ax, az);
-          if (nv !== val && (nv === 0 || nv === 4)) { e = true; break; }
+    const col = (v) => (v === 1 ? SCR.open : v === 2 ? SCR.water : v === 3 ? (lavaHot ? SCR.lavaHot : SCR.lava) : v === 4 ? SCR.rock : SCR.unknown);
+    const edge = (v) => (v === 1 ? SCR.openEdge : v === 2 ? SCR.waterEdge : v === 3 ? SCR.lavaEdge : 0);
+    const world = (u, v) => [d.x + (u * ch + v * sh) * mpp, d.z + (-u * sh + v * ch) * mpp];
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const u = i + 0.5 - R, v = j + 0.5 - R, r = Math.hypot(u, v);
+        if (r > R) continue;
+        const [wx, wz] = world(u, v);
+        const val = sample(wx, wz);
+        let c = col(val);
+        if (val === 1 || val === 2 || val === 3) {
+          // outline tunnels where they meet rock or the unknown
+          let n = false;
+          for (const [ou, ov] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const [ax, az] = world(u + ou, v + ov);
+            const nv = sample(ax, az);
+            if (nv !== val && (nv === 0 || nv === 4)) { n = true; break; }
+          }
+          if (n) c = edge(val);
         }
-        // the sweep's wake lights the floor a tone up for a moment
-        let wake = (Math.atan2(y, x) - a0) % TAU; if (wake > 0) wake -= TAU;
-        c = e ? (val === 3 && lavaHot ? C.lavaHot : C.edge[val]) : wake > -0.9 ? C.lit[val] : C.fill[val];
-      } else c = (i % 6 === 2 && j % 6 === 2) ? C.grid : C.glass;
-      u[j * N + i] = c;
-    }
-    // the half-range ring, dotted
-    for (let k = 0; k < 64; k += 2) { const a = (k / 64) * TAU; this.put(Math.floor(R + Math.cos(a) * R * 0.5), Math.floor(R + Math.sin(a) * R * 0.5), C.ring); }
-    // the sweep arm: whole pixels from the middle out
-    for (let r = 3; r < R * 1.4; r++) this.put(Math.floor(R + Math.cos(a0) * r), Math.floor(R + Math.sin(a0) * r), C.arm);
-    // marks
+        // the range ring and the cross, dotted in by hand-style dashes over the dark only
+        const dark = val === 0 || val === 4;
+        if (dark && (Math.abs(r - R / 2) < 0.5 ? (i + j) % 3 !== 0 : (Math.abs(u) < 0.5 || Math.abs(v) < 0.5) && (i + j) % 2 === 0)) c = SCR.ring;
+        // the sweep: a lime arm and a dithered tail (flat palette tones, no blending)
+        const a = Math.atan2(u, -v);
+        const ad = angDiff(this.sweep, a);
+        if (ad < 0.07) c = SCR.sweep;
+        else if (ad < 1.2 && dark) {
+          const g = (1 - ad / 1.2) ** 2;
+          if (g > BAYER[(j & 3) * 4 + (i & 3)]) c = SCR.sweepTail;
+        }
+        p.set(i, j, c);
+      }
+
+    // markers
     const marks = d.markers || [];
-    const toScreen = (m) => { const dx = m.x - d.x, dz = m.z - d.z; return [(dx * ch - dz * sh) / mpp, (dx * sh + dz * ch) / mpp]; };
-    const blink = Math.sin(this.time * 6) > 0;
+    const toScreen = (m) => {
+      const dx = m.x - d.x, dz = m.z - d.z;
+      return [(dx * ch - dz * sh) / mpp, (dx * sh + dz * ch) / mpp];
+    };
+    // danger zones first (they sit under everything else)
     for (const m of marks) {
       if (m.kind !== 'danger') continue;
-      const [x, y] = toScreen(m), rr = (m.r || 4) / mpp;
-      if (Math.max(Math.abs(x), Math.abs(y)) - rr > R) continue;
-      const n = Math.max(12, Math.round(rr * 4) & ~1);
-      for (let k = blink ? 0 : 1; k < n; k += 2) { const a = (k / n) * TAU; this.put(Math.floor(R + x + Math.cos(a) * rr), Math.floor(R + y + Math.sin(a) * rr), k % 4 < 2 ? C.danger : C.dangerLt); }
+      const [u, v] = toScreen(m);
+      const rr = (m.r || 4) / mpp;
+      if (Math.hypot(u, v) - rr > R) continue;
+      const pulse = 0.55 + Math.sin(this.time * 6) * 0.35;
+      const color = m.color != null ? snapC(m.color) : MARK_COLOR.danger;
+      for (let j = Math.floor(R + v - rr - 1); j <= R + v + rr + 1; j++)
+        for (let i = Math.floor(R + u - rr - 1); i <= R + u + rr + 1; i++) {
+          if (i < 0 || j < 0 || i >= N || j >= N) continue;
+          const pu = i + 0.5 - R, pv = j + 0.5 - R;
+          if (Math.hypot(pu, pv) > R) continue;
+          const dd = Math.hypot(pu - u, pv - v);
+          if (dd > rr) continue;
+          if (dd > rr - 1) { if (pulse > 0.4 || (i + j) & 1) p.set(i, j, color); }
+          else if (((i + j) & 3) === 0 && pulse > 0.5) p.set(i, j, color);
+        }
     }
     for (const m of marks) {
       if (m.kind === 'danger') continue;
-      let [x, y] = toScreen(m);
-      const far = Math.max(Math.abs(x), Math.abs(y)) > R - 4;
-      if (far) {
-        if (!(m.kind === 'town' || m.kind === 'home' || m.kind === 'quest')) continue;
-        if (m.kind === 'quest' && !blink) continue;
-        const k = (R - 4) / Math.max(Math.abs(x), Math.abs(y)); x *= k; y *= k; // pinned to the edge
+      const [u, v] = toScreen(m);
+      const dist = Math.hypot(u, v);
+      const color = m.color != null ? snapC(m.color) : MARK_COLOR[m.kind] ?? SCR.you;
+      if (dist > R - 2.5) {
+        if (m.kind === 'town' || m.kind === 'home' || (m.kind === 'quest' && Math.sin(this.time * 5) > -0.4)) this.rimArrow(u / dist, v / dist, color);
+        continue;
       }
+      const c = color;
+      const cx = R + u, cy = R + v;
+      const dy = (m.y ?? d.y) - d.y;
       if (m.kind === 'enemy' && Math.sin(this.time * 14) < -0.2) continue;
       if (m.kind === 'quest' && Math.sin(this.time * 5) < -0.5) continue;
-      const dy = (m.y ?? d.y) - d.y;
-      const kind = !far && Math.abs(dy) > LEVEL_GAP && m.kind !== 'home' && m.kind !== 'town' && m.kind !== 'quest' ? (dy > 0 ? 'up' : 'down') : m.kind;
-      this.stamp(STAMP[kind] || STAMP.ore, Math.floor(R + x), Math.floor(R + y));
+      if (Math.abs(dy) > LEVEL_GAP && m.kind !== 'home' && m.kind !== 'town' && m.kind !== 'quest') { plotGlyph(p, dy > 0 ? 'up' : 'down', cx, cy, c, SCR.ink); continue; }
+      const glyph = m.kind === 'ore' ? 'ore' : m.kind === 'enemy' ? 'enemy' : m.kind === 'stake' ? 'stake' : m.kind;
+      plotGlyph(p, glyph, cx, cy, c, SCR.ink);
+      if (Math.abs(dy) > LEVEL_GAP) plotGlyph(p, dy > 0 ? 'up' : 'down', cx + 4, cy - 2, c, SCR.ink);
     }
-    this.stamp(STAMP.you, R, R);
-    // the glass sits under the plate's lip: a shadow along the top and left
-    for (let i = 0; i < N; i++) { u[i] = C.shade; u[i * N] = C.shade; }
-    this.ctx.putImageData(this.img, 0, 0);
+    // you, always pointing up
+    plotGlyph(p, 'you', R, R + 0.5, SCR.you, SCR.ink);
+    p.ctx.putImageData(p.img, 0, 0);
   }
 
-  put(x, y, c) { if (x >= 0 && y >= 0 && x < N && y < N) this.u[y * N + x] = c; }
-  stamp(st, x, y) { for (const [dx, dy, c] of st) this.put(x + dx, y + dy, c); }
+  /** A little arrow on the rim pointing toward something out of range (8 directions, crisp). */
+  rimArrow(ux, uy, color) {
+    const R = RADAR.r;
+    const sector = ((Math.round(Math.atan2(ux, -uy) / (Math.PI / 4)) % 8) + 8) % 8;
+    plotGlyph(this.screen, 'a' + sector, R + ux * (R - 3.6), R + uy * (R - 3.6), color, SCR.ink);
+  }
 }

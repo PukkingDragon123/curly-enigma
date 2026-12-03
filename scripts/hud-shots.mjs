@@ -37,6 +37,13 @@ await ev(() => {
 });
 await wait(2500);
 if (!only || only === 'home') { await shot('home-hud'); await shot('hotbar', { x: W / 2 - 620, y: H - 260, width: 1240, height: 260 }); }
+if (!only || only === 'home' || only === 'pack') {
+  await ev(() => window.__game.ui.openInventory());
+  await wait(2500);
+  await shot('backpack');
+  await ev(() => window.__game.ui.closeAllPanels());
+  await wait(800);
+}
 
 // an item close-up: a strip of items at the slot size and big, one hovered
 if (!only || only === 'items') {

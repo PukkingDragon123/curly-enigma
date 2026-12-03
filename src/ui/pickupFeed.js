@@ -1,18 +1,13 @@
 // (wave 22) The pickup feed: every find that reaches the pack shows here at once (not queued
-// behind other lines like a toast), bottom-left over the hint keys: the item's crisp voxel icon with a squash-pop, its name, and a count
+// behind other lines like a toast): the item's 3D icon with a squash-pop, its name, and a count
 // that bumps while more of the same keep coming in (same item within a few seconds = one row).
 // Gold gets its own row. ui.pickup(id, n, { q, p }) · ui.pickup(null, n, { gold: true }).
 import { el } from '../core/util.js';
 import { itemVox } from './itemVox.js';
 import { iconURL } from '../gfx/PixelArt.js';
-import { iconSized } from './iconRender.js';
-import { coinStack } from './kit/vox.js';
-import { K } from './kit/kit.js';
+import { HS } from './hudSprites.js';
 import { ITEMS } from '../data/items.js';
-// (styles: src/ui/kit/hud.css, Forgeplate kit)
-
-/** Device px of the feed's 24-art-px icon spot. */
-const iconDev = () => Math.round(24 * ((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4) / 2) * Math.min(3, window.devicePixelRatio || 1));
+import './pickupFeed.css';
 
 const LIFE = 2800, MERGE = 3200, MAX = 6;
 
@@ -36,7 +31,7 @@ export class PickupFeed {
       if (o.q && it?.q) r.q.textContent = `${o.q}%`;
       this.box.append(r.el); // newest at the bottom of the stack
     } else {
-      const icon = gold ? el('img', { class: 'pix pf-icon', src: coinStack(iconDev()) || K.art('coin'), alt: '' }) : itemVox.img(iconSized(id, iconDev()) || iconURL(id), 'pix pf-icon', { pop: true });
+      const icon = gold ? el('img', { class: 'pix pf-icon', src: HS.coin(), alt: '' }) : itemVox.img(iconURL(id), 'pix pf-icon', { pop: true });
       const count = el('span', { class: 'pf-n ft-ol' }, gold ? `+${n} g` : `×${n}`);
       const q = el('span', { class: 'pf-q ft-ol' }, it?.q && o.q ? `${o.q}%${o.p ? ' ✦' : ''}` : '');
       const name = el('span', { class: 'pf-name ft-ol' + (it?.cat === 'gem' ? ' gem' : '') + (gold ? ' pf-gold' : '') });

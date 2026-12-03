@@ -12,7 +12,7 @@ import { milestoneText } from '../data/upgrades.js';
 import { indexName } from '../core/State.js';
 import { installArt, cssUrl } from './uiArt.js';
 import { SPR } from './uiSprites.js';
-import { K } from './kit/kit.js'; // (wave 22: the Forgeplate kit: the look card's mouse, the toasts' marks)
+import { HS } from './hudSprites.js'; // (wave 20: the toast's wax seal, hand-drawn)
 import { Hud } from './Hud.js';
 import { Belt } from './Belt.js';
 import { openBackpack } from './Backpack.js';
@@ -31,6 +31,7 @@ import { floatText3D } from '../gfx/text3d.js'; // floating words as voxel text 
 import { floatIn, leave, bits } from './floatType.js'; // boxless floating text (toasts, notices, prompts, speech)
 import { keepClear } from './uiSolid.js'; // ...which slides out from under panels and HUD widgets
 import { PickupFeed } from './pickupFeed.js'; // (wave 22) what you just picked up, with counts
+import './hud.css';
 import './backpack.css';
 import './book.css';
 import './shop.css';
@@ -46,6 +47,7 @@ export { qColor };
 
 // the lift layers (another part builds it): M and the radar open it once it exists
 const LAYER_MODS = import.meta.glob('../fps/liftLayers.js');
+const SEAL_FOR = { good: 'green', warn: 'amber', bad: 'red' };
 /** The bits a toast's words scatter into, by kind (good news: green and gold sparkles). */
 // (wave 20: the bits are master-palette colours, src/ui/palette.js)
 const TOAST_BITS = { good: ['#fff0d2', '#c2d872', '#ecc650', '#8cac48'], warn: ['#fff0d2', '#f2b47e', '#f28e2e'], bad: ['#f2b47e', '#d4788a', '#d4561e'], '': ['#fff0d2', '#f2dcae', '#ecc650'] };
@@ -136,7 +138,7 @@ export class UI {
     const lookB = el('b');
     this.lookCatch = el('div', { class: 'look-catch', 'aria-label': 'Click to look around', title: 'Esc frees the mouse' }, [
       el('div', { class: 'look-card' }, [
-        K.icon('mouse'),
+        el('img', { class: 'pix', src: HS.mouse(), alt: '' }),
         el('div', {}, [lookB]),
       ]),
     ]);
@@ -340,8 +342,9 @@ export class UI {
     if (this._toastNow?.key === key) return this._toastNow.el;
     const same = q.find((x) => x.key === key);
     if (same) return same.el;
+    const color = SEAL_FOR[kind] || 'brown';
     const words = el('span', { class: 'toast-text' });
-    const seal = K.icon(kind === 'good' ? 'tick' : kind === 'bad' || kind === 'warn' ? 'quest' : 'spark', 'toast-seal');
+    const seal = el('img', { class: 'pix toast-seal', src: HS.seal(color, kind === 'good' ? 'check' : kind === 'bad' ? 'x' : 'ring'), alt: '' });
     const t = el('div', { class: 'toast ft-toast ' + kind, role: 'status' }, [
       icon ? itemVox.img(icon, 'pix toast-icon', { pop: true, game: this.game }) : seal, // (an item's icon comes in 3D, with a little turn)
       words,
@@ -414,7 +417,7 @@ export class UI {
     // a voxel word in the world by it (only where there is a 3D view), for real finds only (a learned
     // mechanic's card says so already) and at most one at a time: a burst of finds gets one NEW!
     const now = performance.now();
-    const wantNew = false && cat !== 'mechanic' && now - (this._newAt || -1e9) > 4000; // (wave 22: the card says NEW already)
+    const wantNew = cat !== 'mechanic' && now - (this._newAt || -1e9) > 4000;
     if (wantNew) this._newAt = now;
     if (wantNew) setTimeout(() => {
       if (!card.isConnected || this.panelStack.length) return;
