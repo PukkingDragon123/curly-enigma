@@ -220,6 +220,7 @@ The player rated the game 3/10 and the UI 2/10: "low resolution", "empty", "a bi
 - **Mine map** (the lift's cave map): full 3D, seen from the side, as a detailed diorama with chibi versions of the mole, NPCs and creatures.
 - **Picking things up and cooking must feel great:** satisfying, quick and readable.
 - **UI is a full 3D interactive scene** (player, Dec 2026). Big panels are no longer flat 2D overlays. They become 3D, touchable scenes rendered high-res: the backpack is an open 3D leather pack or bench with the items as real 3D models you pick up, drag and drop; the forge and cooking are done on the 3D stations themselves; shops are 3D counters; the book is a 3D book whose pages turn. Flat 2D is kept only for the small always-on HUD, and that's at high res (see above). Items are high-res everywhere.
+- **No lazy UI, ever.** No value shown as bare floating text: money, counts, depth and timers each sit on or in a crafted, detailed object (for example, the money is a real coin purse or a stack of coins with an engraved brass counter). Floating text is only for spoken lines and brief world callouts.
 - **House:** keep the old house's level of detail and charm and make it better. Smaller and tighter is fine, but never plainer than the old one.
 
 ## Debug switches (URL query)
