@@ -49,13 +49,13 @@ export class WorkshopLife {
     this.addIt({ box: [S.bellows.x - 0.48, Y + 0.2, S.bellows.z - 0.26, S.bellows.x + 0.48, Y + 0.75, S.bellows.z + 0.26], label: 'Pump the bellows', action: () => this.pumpBellows() });
     this.addIt({ box: [S.trough.x - 0.18, Y, S.trough.z - 0.18, S.trough.x + 0.18, Y + 0.32, S.trough.z + 0.18], label: 'The quench bucket', action: () => this.lookTrough() });
     // the fire pit (the cooking spot)
-    const cookLabel = () => (this.lessonStage?.() === 'cook' ? 'Cook with Old Star' : 'Cook at the range');
+    const cookLabel = () => (this.lessonStage?.() === 'cook' ? 'Cook with Old Star' : 'Cook at the fire pit');
     const F = S.fire;
     this.addIt({ box: [F.x - 0.45, Y, F.z - 0.45, F.x + 0.45, Y + 0.95, F.z + 0.45], label: cookLabel, action: () => this.useHearth() });
     for (const f of c.furn) {
       if (f.id === 'chair') this.addIt({ box: f.box, label: 'Sit', action: () => this.sitAt(f) });
       if (f.id === 'sofa') this.addIt({ x: S.sofa.x, y: Y + 0.3, z: S.sofa.z, r: 0.4, label: 'Sit on the settee', action: () => this.sitAt(f) });
-      if (f.id === 'armchair') this.addIt({ x: S.armchair.x, y: Y + 0.35, z: S.armchair.z, r: 0.28, label: 'Sit in Old Star\'s chair', enabled: () => !star || star.spot !== 'armchair' || star.mode === 'walk', action: () => this.sitAt(f) });
+      if (f.id === 'armchair') this.addIt({ x: S.armchair.x, y: Y + 0.35, z: S.armchair.z, r: 0.28, label: 'Sit on Old Star\'s stump', enabled: () => !star || star.spot !== 'armchair' || star.mode === 'walk', action: () => this.sitAt(f) });
     }
     // his notes and his chest
     const b = c.boardAt, bw = (b.w || 0.8) / 2 + 0.05;
@@ -69,9 +69,9 @@ export class WorkshopLife {
     const SH = this.shaftBox;
     this.addIt({ box: SH, label: liftLabel, action: () => this.useLift() });
     this.addIt({ box: [S.cart.x - 0.28, Y, S.cart.z - 0.24, S.cart.x + 0.28, Y + 0.3, S.cart.z + 0.24], label: () => (this.cartReady() ? 'Take coal from the heap' : 'The coal heap'), action: () => this.useCart() });
-    // the round front door: straight out onto Deep Town's square (moves.js useFrontDoor)
+    // the old door to Deep Town: straight out onto the town's square (moves.js useFrontDoor)
     const P = c.passage;
-    this.addIt({ box: [P.x - 0.42, Y, P.z - 0.14, P.x + 0.42, Y + 1.2, P.z + 0.04], label: () => (this.lessonStage?.() === 'done' ? 'Out to Deep Town' : 'The front door'), action: () => this.useFrontDoor() });
+    this.addIt({ box: [P.x - 0.55, Y, P.z - 0.1, P.x + 0.55, Y + 1.2, P.z + 0.55], label: () => (this.lessonStage?.() === 'done' ? 'Out to Deep Town' : 'The front door'), action: () => this.useFrontDoor() });
     // the spring, the coins in what came down with you
     const pump = c.dyn.pump;
     if (pump) this.addIt({ x: pump.x, y: pump.y - 0.12, z: pump.z + 0.05, r: 0.24, label: () => (this.poolToday() ? 'The spring' : 'Drink from the spring'), action: () => this.drinkPool() });

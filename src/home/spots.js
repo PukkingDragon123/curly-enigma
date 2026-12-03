@@ -1,60 +1,61 @@
-// Where things stand in Old Star's house (meters; pure data, shared by the build jobs and the
-// scene). Rooms: roomSlots.js. The smithy runs x 4.9..8.05, z -4.3..-0.8 (north is -z): the forge
-// on the north wall, the anvil in front of it, the cage lift in the east wall two steps off, the
-// front door in the south wall. The hearth: x 3.0..4.9, z -4.3..-2.4. The bed nook: z -2.4..-0.8.
+// Where things stand in Old Star's small cave (meters; pure data, shared by the build jobs, the rock
+// and the scene). The hollow runs x 2.4..8.0, z -4.15..-0.75 (plan.js CAVE); north is -z.
 import { FRONT, HOLE } from './units.js';
 
 /** Where things are. */
 export const SPOTS = {
-  // the smithy: the forge on the north wall, the bellows on its left, the anvil in front, the bucket and the coal on its right
-  forge: { x: 6.45, z: -3.86, yaw: 0 },
-  bellows: { x: 5.4, z: -3.8, yaw: Math.PI },
-  anvil: { x: 6.45, z: -2.72, yaw: -0.3 },
-  trough: { x: 7.22, z: -3.1, yaw: 0 }, // (his quench bucket)
-  rack: { x: 7.95, z: -3.5 }, // the tool pegs on the east wall, by the lift
-  coal: { x: 7.6, z: -3.95, yaw: 0.4 },
-  // his fleece on the floor between the forge and the hearth's doorway (he sleeps by the forge's warmth)
-  cot: { x: 5.3, z: -3.0, yaw: Math.PI / 2 },
-  // the hearth: his range on the north wall, his chair, his trunk against the bed nook's wall
-  fire: { x: 3.91, z: -3.75 },
-  hearth: { x: 3.91, z: -3.75 },
-  range: { x: 3.91, z: -4.3, yaw: 0 },
-  armchair: { x: 3.42, z: -2.95, yaw: 2.6 },
-  chest: { x: 5.3, z: -1.0, yaw: Math.PI }, // (his trunk: in the smithy by the bed nook)
-  books: { x: 4.1, z: -2.48 }, // (the plate dresser on the bed nook's wall, his books on it)
-  larder: { x: 4.1, z: -2.48 },
-  // your bed nook: the box bed against the west wall, the bedside table at its head, your trunk at its foot
-  bed: { x: 3.0, z: -1.58, yaw: Math.PI / 2 },
-  ledge: { x: 4.02, z: -1.03, yaw: Math.PI },
-  mine: { x: 4.08, z: -2.12, yaw: 0 },
-  // by the front door and the lift: his notes, the slate on a crate (the Miners' Board)
-  board: { x: 7.42, z: -0.8 },
+  // the forge corner (north-west): the forge against the north rock, the bellows beside it, the anvil on its stump
+  forge: { x: 4.05, z: -3.66, yaw: 0 },
+  bellows: { x: 3.0, z: -3.6, yaw: Math.PI },
+  anvil: { x: 4.45, z: -2.45, yaw: -0.35 },
+  trough: { x: 5.02, z: -3.08, yaw: 0 }, // (his quench bucket)
+  rack: { x: 2.55, z: -2.45 }, // the tool pegs on the west rock
+  coal: { x: 4.98, z: -3.9, yaw: 0.4 },
+  // his fleece along the west rock (he sleeps there, by the forge's warmth); his trunk in the south-west
+  cot: { x: 2.92, z: -2.38, yaw: Math.PI / 2 },
+  chest: { x: 3.74, z: -1.08, yaw: Math.PI },
+  books: { x: 3.74, z: -1.08 },
+  // your corner along the south rock: the flat stone (your Index Book), your bedroll, your trunk
+  ledge: { x: 4.28, z: -1.08, yaw: 0 },
+  bed: { x: 5.3, z: -1.16, yaw: Math.PI / 2 },
+  mine: { x: 6.32, z: -1.08, yaw: 0.12 },
+  // the fire pit (south-east), his stump by it, the sack of stores
+  fire: { x: 6.3, z: -1.95 },
+  hearth: { x: 6.3, z: -1.95 },
+  armchair: { x: 6.98, z: -1.42 },
+  larder: { x: 3.2, z: -1.45 },
+  // the north rock: his notes nailed to it, the door to Deep Town, the slate on a crate (the Miners' Board) in the corner
+  board: { x: 5.68, z: -4.12 },
   passage: { x: FRONT.x, z: FRONT.z },
-  miners: { x: 7.76, z: -1.1, yaw: -2.4 },
-  dream: { x: 8.0, z: -1.17 }, // (THE WAY UP, chalked on the plaster by the slate)
-  cart: { x: 7.6, z: -3.95 }, // (the coal heap: a few lumps a day)
-  rubble: { x: HOLE.x + 0.08, z: HOLE.z + 0.05 },
+  miners: { x: 7.28, z: -3.55, yaw: -0.72 },
+  dream: { x: 7.2, z: -3.9 }, // (the chalk on the rock: THE WAY UP)
+  cart: { x: 4.98, z: -3.9 }, // (the coal heap: a few lumps a day)
+  rubble: { x: HOLE.x + 0.1, z: HOLE.z - 0.12 },
   // (old names kept for the scene and the tests)
-  sink: { x: 7.22, z: -3.1 },
-  pool: { x: 7.22, z: -3.1 },
-  sofa: { x: 3.42, z: -2.95 },
+  sink: { x: 5.02, z: -3.08 },
+  pool: { x: 5.02, z: -3.08 },
+  sofa: { x: 6.98, z: -1.42 },
   clock: null,
 };
 
 /** Old Star's places: where he stands (or sits / lies), which way he faces, his pose. */
 export const STAR_SPOTS = {
-  anvil: { x: 5.86, z: -2.86, face: { x: SPOTS.anvil.x, z: SPOTS.anvil.z }, pose: 'hammer' }, // (beside it, the forge's glow behind him)
-  bellows: { x: 5.42, z: -3.28, face: { x: 5.42, z: -3.9 }, pose: 'pump' },
-  fire: { x: 3.95, z: -3.22, face: { x: SPOTS.fire.x, z: SPOTS.fire.z }, pose: 'stir' },
-  board: { x: 7.2, z: -1.4, face: { x: SPOTS.board.x, z: -0.6 }, pose: 'read' },
-  lift: { x: 7.45, z: -2.27, face: { x: 8.4, z: -2.27 }, pose: 'idle' },
-  ruins: { x: 7.45, z: -1.55, face: { x: SPOTS.dream.x, z: SPOTS.dream.z }, pose: 'ponder' }, // (THE WAY UP, chalked by the slate)
-  pool: { x: 6.95, z: -2.65, face: { x: SPOTS.trough.x, z: SPOTS.trough.z }, pose: 'idle' }, // (a look in the bucket)
-  books: { x: 4.1, z: -3.02, face: { x: SPOTS.books.x, z: SPOTS.books.z }, pose: 'read' },
-  hearth: { x: 4.45, z: -3.05, face: { x: SPOTS.fire.x, z: SPOTS.fire.z }, pose: 'idle' },
+  anvil: { x: 3.86, z: -2.58, face: { x: SPOTS.anvil.x, z: SPOTS.anvil.z }, pose: 'hammer' }, // (beside it, the forge's glow behind him: from your bedroll you see him side on)
+  bellows: { x: 3.05, z: -3.0, face: { x: 3.05, z: -3.7 }, pose: 'pump' },
+  fire: { x: 6.25, z: -2.6, face: { x: SPOTS.fire.x, z: SPOTS.fire.z }, pose: 'stir' },
+  board: { x: 5.68, z: -3.45, face: { x: 5.68, z: -4.3 }, pose: 'read' },
+  lift: { x: 7.38, z: -2.27, face: { x: 8.4, z: -2.27 }, pose: 'idle' },
+  ruins: { x: 6.8, z: -3.1, face: { x: 7.25, z: -3.95 }, pose: 'ponder' }, // (THE WAY UP, chalked on the rock)
+  pool: { x: 5.5, z: -2.72, face: { x: SPOTS.trough.x, z: SPOTS.trough.z }, pose: 'idle' }, // (a drink from the bucket)
+  books: { x: 3.75, z: -1.7, face: { x: SPOTS.chest.x, z: SPOTS.chest.z }, pose: 'read' },
+  hearth: { x: 5.62, z: -2.42, face: { x: SPOTS.fire.x, z: SPOTS.fire.z }, pose: 'idle' },
   armchair: { sit: true, pose: 'sit' },
   cot: { lie: true, pose: 'sleep' },
 };
 
-/** (Old: where your things went once your sleeping alcove was dug. The bed nook is yours from the start.) */
-export const NOOK_BED = { bed: SPOTS.bed, ledge: SPOTS.ledge, mine: SPOTS.mine };
+/** Where your things go once your sleeping alcove is dug (m): the bedroll along its east rock, the stone at its head, your trunk at its foot. */
+export const NOOK_BED = {
+  bed: { x: 5.75, z: 2.18, yaw: 0 },
+  ledge: { x: 5.75, z: 1.2, yaw: 0 },
+  mine: { x: 5.25, z: 2.75, yaw: -Math.PI / 2 },
+};

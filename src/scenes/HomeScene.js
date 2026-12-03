@@ -1,12 +1,15 @@
-// Home, in first person: Old Star's small house under the rock of Deep Town (src/home/house.js;
-// its rooms roomSlots.js, its plan plan.js, its walls cosyShell.js). Three rooms round his forge:
-// the smithy (the forge, the bellows, the anvil, his quench bucket and coal, and the cage lift down
-// to the mine in the wall beside them; his notes and the slate on its crate that is his Miners'
-// Board; the round front door straight out onto Deep Town's square), the hearth (his range, his
-// chair, his books) and your bed nook (the box bed, the bedside table with your notebook, the Index
-// Book, and your trunk). The hole you fell through is in the smithy's ceiling. Old Star lives here
-// (src/home/oldstar.js) and talks you through his lessons (lessons.js) after he wakes you in that
-// bed (wake.js). There is no digging out of the home: the lift is the way down, the door the way out.
+// Home, in first person: Old Star's cave. One small, old hollow in the rock (src/home/house.js; its
+// plan plan.js, the rock caveShell.js): his forge and anvil, the bellows, his quench bucket and
+// coal, his tools on pegs under old shoring timbers, the fleece he sleeps on, his trunk, the fire
+// pit with the pot and kettle and his stump beside it, his notes nailed to the rock, the slate on a
+// crate that is his Miners' Board, the cage lift down to the mine, the old door to Deep Town (E on
+// it and you're out on the town's square: moves.js useFrontDoor), the hole you fell through; and
+// your bedroll on the floor with a flat stone at its head (your notebook: the Index Book) and your
+// little trunk. Old Star lives here (src/home/oldstar.js) and talks you through his lessons
+// (lessons.js) after he wakes you on that bedroll (wake.js). When they're over he digs out the soft
+// rock behind your bedroll: your sleeping alcove (src/home/nooks.js). (Wave 22 took out build mode
+// and the other alcoves.) There is no digging out of the home: the lift is the way down, the door
+// the way out.
 import * as THREE from 'three';
 import { HandTools } from '../ui/handTools.js'; // [inventory hook]
 import { HarvestPatches } from '../deep/veg/harvest.js'; // (wave 16) glowcaps, salt and thyme to gather by the house
@@ -24,9 +27,9 @@ import { T, HALL, ARCH, SHAFT, FRONT, HOLE, GRID } from '../home/units.js';
 import { StarHouse, SPOTS } from '../home/house.js';
 import { loadHouse, dropHouseCache, houseWant } from '../home/houseLoad.js';
 import { houseLoading } from '../home/loading.js';
-import { ROOM, walkable, ceilAt, setOpenRooms, roomAt } from '../home/plan.js';
-import { homeRooms } from '../home/roomSlots.js';
-import { migrateHome22 } from '../home/homeMigrate.js';
+import { ROOM, walkable, ceilAt, setOpenNooks } from '../home/plan.js';
+import { NOOKS, NOOK, openNooks, nookAt, grantNook } from '../home/nooks.js';
+import { migrateHome22, migrateHome23 } from '../home/homeMigrate.js';
 import { migrateSkillTree, maybeRevealSkills } from '../home/skillReveal.js';
 import { BoxWorld } from '../fps/FPSKit.js';
 import { HW as PLAYER_HW } from '../deep/Player.js';
@@ -66,7 +69,7 @@ function rayBox3(o, d, x0, y0, z0, x1, y1, z1) {
 }
 /** Iso light intensities were tuned for 1 m tiles; a tile is 0.5 m now (inverse-square falloff). */
 const ISO_LIGHT = 0.3;
-/** The house's look: split-toned, the shade cold, the fire- and lamplight amber. */
+/** The hollow's look: split-toned, the rock's shade cold blue, the fire- and lamplight amber. */
 const HOME_GRADE = { lift: [0.0, 0.012, 0.042], gamma: [1.02, 1.0, 0.97], gain: [1.06, 0.99, 0.88] };
 const HOME_LOOK = { vignette: 0.5, outlineAlpha: 0.7, innerThresh: 0.22, saturation: 1.02, contrast: 1.1, brightness: 1.06, grade: HOME_GRADE, gradeMix: 1, bloom: 0.7, bloomThreshold: 0.72, aoRadius: 0.35, aoFar: 18 };
 /** Kinds of the room's furniture that live in the cave now (Old Star's forge and hearth). */
@@ -99,14 +102,19 @@ export default class HomeScene extends Scene {
     // Old Star's forge and hearth are his: the room's own come out of the save
     if (d.home.placed.some((p) => IN_THE_CAVE.has(FURNITURE[p.id]?.kind))) d.home.placed = d.home.placed.filter((p) => !IN_THE_CAVE.has(FURNITURE[p.id]?.kind));
     // (wave 22) build mode and the dug alcoves are gone: an old save's furniture goes into your trunk
-    // and what it paid for alcoves comes back (src/home/homeMigrate.js); the rooms are modules (roomSlots.js)
+    // and what it paid for alcoves comes back (src/home/homeMigrate.js)
+    const newGame = from === 'fall' || from === 'newgame';
     const mig = migrateHome22(st);
-    if (mig && !(from === 'fall' || from === 'newgame') && (mig.gold || Object.keys(mig.stashed).length)) { console.info('[home] old save moved into the new house', JSON.stringify(mig)); this.movedIn = mig; }
+    if (mig && !newGame && (mig.gold || Object.keys(mig.stashed).length)) { console.info('[home] old save: build mode gone', JSON.stringify(mig)); this.movedIn = mig; }
     migrateSkillTree(st);
-    this.rooms = homeRooms(st);
-    setOpenRooms(Object.keys(this.rooms).filter((k) => this.rooms[k].built));
-    this.nooks = new Set(); // (old name: no alcoves now)
-    mark('rooms');
+    // your sleeping alcove (src/home/nooks.js): once the lessons are over it's yours (Old Star dug
+    // it out while you were at the pot); (wave 22's three-room house went again: homeMigrate.js)
+    const lessonsOver = !newGame && (sd.lesson === 'done' || !!sd.skipped || (!!d.unlocks && st.unlocked?.('build') !== false));
+    migrateHome23(st, { lessonsOver });
+    if (lessonsOver && grantNook(st, 'nook_bed')) this.nookGift = true;
+    this.nooks = openNooks(st);
+    setOpenNooks(this.nooks);
+    mark('nooks');
     // the lift always knows the mine entrance right below (lifts.js seeds 'L0')
     liftState(st);
     const W = GRID.W, D = GRID.D;
@@ -117,7 +125,7 @@ export default class HomeScene extends Scene {
     this.anchors = new Map();
     this.hideFrom = new Map(); // bubble key → () => true while it's out of sight
     this.scripted = false;
-    // split-toned: the shade goes cold blue, the fire- and lamplight stays amber
+    // split-toned: the rock's shade goes cold blue, the fire- and lamplight stays amber
     this.post = { ...HOME_LOOK };
     this.scene.background = new THREE.Color(0x05060a);
     // a thin cold haze: the far end of the hollow goes blue-black (depth in a small cave)
@@ -190,7 +198,7 @@ export default class HomeScene extends Scene {
     for (const p of d.home.placed) this.addPlaced(p);
     this.addFixedInteractions();
     // (wave 16) the burrow's own little larder: a glowcap patch, a salt outcrop, a thyme tuft (they grow back)
-    try { this.patches = new HarvestPatches(this, [{ kind: 'glowcaps', x: 7.86, z: -1.5, yaw: 0.6 }, { kind: 'salt', x: 7.66, z: -3.42, yaw: 0.3 }, { kind: 'thyme', x: 7.08, z: -0.98, yaw: 1.2 }], { tag: 'home' }); } catch (e) { console.warn('harvest patches', e); }
+    try { this.patches = new HarvestPatches(this, [{ kind: 'glowcaps', x: 7.7, z: -2.5, yaw: 0.6 }, { kind: 'salt', x: 6.45, z: -3.92, yaw: 0.3 }, { kind: 'thyme', x: 7.72, z: -2.02, yaw: 1.2 }], { tag: 'home' }); } catch (e) { console.warn('harvest patches', e); }
     this.chest = new LootChest(this, this.cave.dyn.chest);
     this.own(() => this.chest.dispose());
     this.shaftBox = [SHAFT.x0 - 0.14, HALL.y, SHAFT.z0, SHAFT.x1, HALL.y + 1.4, SHAFT.z1];
@@ -251,7 +259,8 @@ export default class HomeScene extends Scene {
     else if (from === 'forge' || back === 'cooking') this.later(0.6, () => (this.lessonStage() === 'done' ? this.greet() : this.onLessonArrival(back)));
     else if (from === 'town') { g.audio.play('door'); this.later(1.2, () => this.greet()); }
     else this.later(1.5, () => this.greet());
-    if (this.movedIn) this.later(3.2, () => { if (this.star?.rig && !this.scripted && this.lessonStage() === 'done') this.star.say('Moved house while you were out. Smaller. Cosier. Your bits are in your trunk.', { mood: 'happy' }); });
+    if (this.nookGift) this.mentionNookGift();
+    else if (this.movedIn) this.later(3.2, () => { if (this.star?.rig && !this.scripted && this.lessonStage() === 'done') this.star.say('Put your bits and pieces in your trunk. Couldn\'t move for furniture.', { mood: 'happy' }); });
     // (wave 22) the skill tree, once you've earned it: Old Star hands over his old skill book
     if (from !== 'fall' && from !== 'newgame' && this.lessonStage() === 'done') maybeRevealSkills(this, 3.4);
     this.debug = this.makeDebug();
@@ -263,6 +272,19 @@ export default class HomeScene extends Scene {
     if (r && r.compileAsync) { try { await r.compileAsync(this.scene, this.camera); } catch (e) { console.warn(e); } }
     this.entered = true;
     loading.done();
+  }
+
+  /** Your sleeping alcove was dug while you were out (the lessons' end): he tells you, once. */
+  mentionNookGift() {
+    const st = this.game.state, sd = starData(st);
+    if (sd.nookTold || !this.nooks?.has('nook_bed')) return;
+    sd.nookTold = true;
+    st.dirty = true;
+    this.later(this.arrivalLesson === 'cook_done' ? 14 : 2.2, () => {
+      const star = this.star;
+      if (!star?.rig || star.mode === 'sleep') { this.think('The soft rock behind my bedroll\'s been dug out. A corner of my own!', 3.4); return; }
+      star.say('That soft rock behind your bedroll? Dug it out while you were busy. Your own corner, through there.', { mood: 'proud' });
+    });
   }
 
   /** A hello from Old Star when you come home after the lessons (not every time). */
@@ -282,8 +304,8 @@ export default class HomeScene extends Scene {
     star.say(pick([
       'There you are. Kettle\'s on. Well, it\'s near the fire, which is nearly the same.',
       `Home again! ${g >= 1000 ? `<span class="gold-txt">${g.toLocaleString()}</span> in the pouch. That's a start.` : 'Empty pockets? The mine\'s still there.'}`,
-      'Forge is hot. Lift\'s oiled. What more does a mole want?',
-      'Small, isn\'t it? Three rooms and a forge. Plenty.',
+      'Mind your head by the door. The rock dips. Sixty years I\'ve meant to chip it back.',
+      'Small, isn\'t it? A forge, a fire, a roof of good dirt. Plenty.',
     ]), { mood: 'happy' });
   }
 
@@ -341,6 +363,15 @@ export default class HomeScene extends Scene {
     const af = this.cave.dyn.anvilFace;
     this.anvilFlash = this.addLight({ x: af.x, y: af.y + 0.1, z: af.z, color: 0xffc070, intensity: 0, distance: 1.8, flicker: 0, halo: 0.16, haloOpacity: 0.7, priority: 7 });
     this.wormHalos = [];
+    // the hollow's firelight spilling round the corner into your alcove once it's dug (no lamp of
+    // your own: the rock still reads, dim and warm by the way in, darker at the back)
+    for (const id of this.nooks || []) {
+      const n = NOOK[id];
+      if (!n) continue;
+      const cx = (n.rect[0] + n.rect[2]) * T / 2, cz = (n.rect[1] + n.rect[3]) * T / 2;
+      const nx = (n.neck[0] + n.neck[2]) / 2, nz = (n.neck[1] + n.neck[3]) / 2;
+      this.addLight({ x: nx + (cx - nx) * 0.7, y: HALL.y + 1.35, z: nz + (cz - nz) * 0.7, color: 0xffb27a, intensity: 0.9, distance: 3.8, flicker: 0.05, speed: 0.4, priority: 0 });
+    }
   }
 
   /** Halos over the coins in the rubble (until picked up). */
@@ -395,8 +426,8 @@ export default class HomeScene extends Scene {
     const bw = br.hw ?? 0.25, bd = br.hd ?? 0.72, hw = bw * c + bd * s, hd = bw * s + bd * c;
     const bbox = new THREE.Box3(new THREE.Vector3(br.x - hw, 0, br.z - hd), new THREE.Vector3(br.x + hw, 0.2, br.z + hd));
     // you get up on the side toward the room, facing into it
-    const side = br.stand || { x: br.x + 0.25, z: br.z - 0.62 };
-    const face = br.face || { x: SPOTS.anvil.x, z: SPOTS.anvil.z - 0.4 };
+    const side = br.stand || (br.inNook ? { x: br.x - 0.55, z: br.z + 0.1 } : { x: br.x + 0.25, z: br.z - 0.62 });
+    const face = br.face || (br.inNook ? { x: br.x - 2.2, z: br.z - 0.3 } : { x: SPOTS.anvil.x, z: SPOTS.anvil.z - 0.4 });
     return { bedroll: true, p: { uid: 'bedroll', id: 'bedroll', x: 0, y: 0, r: 0 }, res: { lie: br.lie }, obj, cx: br.x / T, cz: br.z / T, fw: 1, fd: 3, bbox, yaw, standAt: { x: side.x, z: side.z, face }, lie: br };
   }
 
@@ -411,8 +442,8 @@ export default class HomeScene extends Scene {
     return !!this.blockedTiles?.has(tx + ',' + ty);
   }
 
-  /** Is (x, z) (m) in your bed nook? (It keeps its old name: your room.) */
-  inBedroom(x, z) { return roomAt(x, z)?.id === 'bed'; }
+  /** Is (x, z) (m) in your sleeping alcove (or the neck into it)? (It keeps its old name: your room.) */
+  inBedroom(x, z) { return !!this.nooks && !!nookAt(x, z, this.nooks); }
 
   /** Floor height under (x, z) meters: one floor everywhere, or the lift cage. */
   floorY(x, z) {
@@ -518,9 +549,7 @@ export default class HomeScene extends Scene {
     if (this.inCage({ x, z })) return 'wood';
     const br = this.bedroll?.bbox;
     if (br && x > br.min.x && x < br.max.x && z > br.min.z && z < br.max.z) return 'sand';
-    // (the bed nook's boards and its rug; stone flags and quarry tiles everywhere else)
-    if (this.inBedroom(x, z)) return Math.abs(x - 4.33) < 0.42 && Math.abs(z + 1.58) < 0.56 ? 'sand' : 'wood';
-    return 'stone';
+    return 'dirt';
   }
 
   /** (Old: things on your room's floor that hid under furniture. The cave has none.) */
@@ -544,12 +573,12 @@ export default class HomeScene extends Scene {
     return best < range ? vol * (1 - best / range) : 0;
   }
 
-  /** 1 in the same room as pt, less through a wall (sound round the corner). */
+  /** 1 in the hollow with pt, less from your alcove (sound round the corner). */
   sameRoomK(pt) {
     const p = this.rig?.player.pos;
-    if (!p || !pt) return 1;
-    const a = roomAt(p.x, p.z)?.id, b = roomAt(pt.x, pt.z)?.id;
-    return !a || !b || a === b || a === 'smithy' || b === 'smithy' ? 1 : 0.55;
+    if (!p) return 1;
+    // (the hollow is one open cave; your alcove is round the corner through its neck)
+    return this.inBedroom(p.x, p.z) && p.z > 0.6 ? 0.45 : 1;
   }
 
   nearPointVol(pt, range, vol) {
@@ -673,12 +702,12 @@ export default class HomeScene extends Scene {
     if (from === 'forge') spot = { x: SPOTS.anvil.x + 0.7, z: SPOTS.anvil.z + 0.75, face: { x: SPOTS.forge.x, z: SPOTS.forge.z } };
     if (from === 'cooking' || from === 'stove') spot = { x: SPOTS.fire.x - 0.75, z: SPOTS.fire.z - 0.35, face: { x: SPOTS.fire.x, z: SPOTS.fire.z } };
     if (from === 'lift') spot = { x: LIFT.cx, z: LIFT.cz, yaw: Math.PI / 2 };
-    // in from Deep Town: just inside the front door, the forge's glow straight ahead
-    if (from === 'town' || from === 'passage') spot = { x: FRONT.x, z: FRONT.z - 0.55, face: { x: SPOTS.forge.x, z: SPOTS.forge.z } };
+    // in from Deep Town: just inside the old door, the hollow and its fires ahead
+    if (from === 'town' || from === 'passage') spot = { x: FRONT.x, z: FRONT.z + 0.85, yaw: Math.PI };
     if (from === 'tunnel') spot = { x: LIFT.outX - 0.2, z: LIFT.cz, yaw: Math.PI / 2 };
     if (from === 'fall' || from === 'newgame') { const s = this.bedStand(this.findKind('bed')); if (s) spot = s; }
-    // otherwise: in the middle of the smithy, looking at the forge
-    if (!spot) spot = { x: 6.35, z: -1.45, face: { x: SPOTS.forge.x, z: SPOTS.forge.z } };
+    // otherwise: in the middle of the hollow, looking at the forge
+    if (!spot) spot = { x: 5.55, z: -1.75, face: { x: SPOTS.forge.x, z: SPOTS.forge.z } };
     if (spot.face) spot.yaw = Math.atan2(-(spot.face.x - spot.x), -(spot.face.z - spot.z));
     this.rig.place(spot.x, this.floorY(spot.x, spot.z), spot.z, spot.yaw ?? 0, -0.06);
     if (from !== 'lift') this.unstick();
@@ -809,7 +838,7 @@ export default class HomeScene extends Scene {
     if (this.flyT <= 0) {
       this.flyT = 1.6;
       const p = this.rig.player.pos;
-      if (Math.hypot(p.x - 7.86, p.z + 1.5) < 6) this.fx.firefly(7.86 + rand(-0.15, 0.15), 0.2 + rand(0, 0.35), -1.5 + rand(-0.15, 0.15), pick([[0.6, 1, 0.85], [0.45, 0.9, 1]]));
+      if (Math.hypot(p.x - 2.66, p.z + 3.18) < 6) this.fx.firefly(2.66 + rand(-0.2, 0.2), 0.2 + rand(0, 0.35), -3.18 + rand(-0.2, 0.2), pick([[0.6, 1, 0.85], [0.45, 0.9, 1]]));
     }
   }
 
@@ -922,14 +951,14 @@ export default class HomeScene extends Scene {
       /** Draw calls and triangles for one frame. */
       stats() { const r = s.game.engine.renderer; r.info.autoReset = false; r.info.reset(); s.render(); const o = { ...r.info.render }; r.info.autoReset = true; return o; },
       get target() { return s.rig.target ? String(s.rig.target.label) : null; },
-      /** The rooms and their states (roomSlots.js). */
-      rooms() { return JSON.parse(JSON.stringify(homeRooms(s.game.state))); },
-      spots: { cave: HALL, house: HALL, arch: ARCH, shaft: SHAFT, lift: LIFT, front: FRONT, hole: HOLE, rooms: ROOM, ...SPOTS },
+      /** The alcoves dug out (ids): your sleeping alcove, once the lessons are over. */
+      nooks() { return [...(s.nooks || [])]; },
+      spots: { cave: HALL, house: HALL, arch: ARCH, shaft: SHAFT, lift: LIFT, front: FRONT, hole: HOLE, rooms: ROOM, nooks: NOOKS, ...SPOTS },
       /** Walk to the front door and out (E on it). Resolves with the scene it ends in. */
       async walkToTown(maxFrames = 200) {
         const g = s.game;
         if (s.scripted && !s.seat) s.endScript();
-        s.rig.place(FRONT.x, s.floorY(FRONT.x, FRONT.z - 0.5), FRONT.z - 0.5, Math.PI, -0.05);
+        s.rig.place(FRONT.x, s.floorY(FRONT.x, FRONT.z + 0.6), FRONT.z + 0.6, 0, -0.05);
         if (!s.useFrontDoor()) return 'shut: ' + JSON.stringify({ lesson: s.lessonStage(), scripted: !!s.scripted, riding: !!s.riding, leaving: !!s.leaving });
         for (let i = 0; i < maxFrames && g.scene === s; i++) { await frame(1 / 30); if (g.transitioning) break; }
         return g._target || g.sceneName;

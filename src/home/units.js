@@ -1,9 +1,10 @@
-// Units for home in first person. Home is Old Star's small house (wave 22): three rooms round his
-// forge (src/home/roomSlots.js: the smithy with the forge and the cage lift side by side, the hearth
-// with his range, your bed nook), the front door straight out onto Deep Town. One floor (y = 0).
-// Props are built in tile units (0.5 m tiles, 1/32-tile voxels = 1/64 m) inside one group scaled
-// to meters, so every iso model drops in unchanged. Physics, lights, the camera and particles live
-// in meters (docs/FPS.md).
+// Units for home in first person. Home is one small, old cave: Old Star's hollow (his forge and
+// anvil, the fire pit, his trunk, the lift, the old door to Deep Town, your bedroll on the floor)
+// and, once they're dug out, the alcoves round it that are yours to furnish (src/home/nooks.js).
+// Everything is on one floor (y = 0). The alcoves lie on the save's tile grid (0.5 m tiles, origin
+// at the world's origin), built in tile units inside one group scaled to meters, so every iso model
+// (1/32-tile voxels = 1/64 m) drops in unchanged; the hollow itself sits north of the grid (z < 0).
+// Physics, lights, the camera and particles live in meters (docs/FPS.md).
 
 /** Meters per tile. */
 export const T = 0.5;
@@ -21,36 +22,36 @@ export const tl = (meters) => meters / T;
 /** Old tunnel mouths (from saves that dug out of the old burrow): half width and height (m). */
 export const MOUTH_HW = 0.32;
 export const MOUTH_H = 1.08;
-/** The front door (m). */
+/** The old passage's door to Deep Town (m). */
 export const DOOR_HW = 0.36;
 export const DOOR_H = 1.18;
 
-/** (Old: the tile grid the alcoves were dug into. Kept for the placed-furniture code.) */
+/** The tile grid the alcoves are dug into (tiles): x 0..W, z 0..D. */
 export const GRID = { W: 18, D: 10 };
 
-// ---------------------------------------------------------------- Old Star's house (meters)
+// ---------------------------------------------------------------- Old Star's hollow (meters)
 /** One relief voxel (m) for props built at 1/64 m. */
 export const VX = 1 / 64;
-/** The house: its outer bounds inside the walls, the floor height and the ceiling (HALL keeps its old name). */
-export const HALL = { x0: 3.0, x1: 8.05, z0: -4.3, z1: -0.8, y: 0, ceil: 2.2 };
-/** (Old: the steps down from your room. One floor now.) */
+/** The hollow: its rough bounds and the floor height (HALL keeps its old name). */
+export const HALL = { x0: 2.2, x1: 8.1, z0: -4.4, z1: -0.55, y: 0, ceil: 1.95 };
+/** (Old: the steps down from your room. One floor now: kept out of the way for old checks.) */
 export const STEP_H = 0;
 export const STEP_D = 0.3;
-/** The wide opening into your bed nook from the smithy (m): its middle (x on the partition, z), half width, height. */
-export const ARCH = { x: 4.9, z: -1.6, hw: 0.72, h: 1.62 };
+/** The way into your sleeping alcove from the hollow (m): the middle of its neck, half width, height. */
+export const ARCH = { x: 4.5, hw: 0.45, h: 1.35 };
 /** (Old: the stairs. None now: a box nobody stands in.) */
 export const STAIRS = { x0: -99, x1: -98.5, z0: 99, z1: 99.5 };
-/** The lift shaft in the smithy's east wall (m): its well, top and pit, and the height of its portal. */
+/** The lift shaft in the east rock (m): its well, top and pit, and the height of its portal. */
 export const SHAFT = { x0: 8.05, x1: 8.05 + 74 / 64, z0: -2.85, z1: -2.85 + 74 / 64, top: 3.7, pit: -2.9, h: 88 / 64 };
-/** The front door in the smithy's south wall (m): centre x, the wall's inner face (z), half width, height; it opens onto Deep Town. */
-export const FRONT = { x: 6.35, z: -0.8, hw: 0.37, h: 1.2 };
-/** The hole you fell through, in the smithy's ceiling by the bed nook (m). */
-export const HOLE = { x: 6.0, z: -1.78, r: 0.34 };
+/** The old door to Deep Town in the north rock (m): centre x, its face (z), half width, height. */
+export const FRONT = { x: 6.55, z: -4.3, hw: 0.37, h: 1.2 };
+/** The hole you fell through, up in the roof (m). */
+export const HOLE = { x: 4.65, z: -1.95, r: 0.4 };
 
 /** Floor height (m) under (x, z): one floor everywhere. */
 export function floorAt() { return 0; }
 
-/** The curtain across your bed nook's doorway (m; cloth: campCloth.js), hung on the smithy side, pulled aside. */
+/** The curtain of sacking across the neck of your sleeping alcove, once it's dug (m; cloth: campCloth.js). */
 export const ROOM_CURTAINS = {
-  arch: { x: ARCH.x + 0.07, z: ARCH.z, y: 1.58, hw: ARCH.hw },
+  arch: { x: ARCH.x, z: -0.2, y: 1.22, hw: 0.4 },
 };

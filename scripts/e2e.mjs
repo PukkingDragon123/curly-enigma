@@ -565,7 +565,8 @@ await step('town → home through the front door', async () => {
   for (let i = 0; i < 240 && ((await scene()) !== 'home' || (await page.evaluate(() => window.__game.transitioning))); i++) await wait(250);
   if ((await scene()) !== 'home') throw new Error('not home after the front door: ' + (await scene()));
   const p = await page.evaluate(() => window.__game.scene.debug.pose());
-  if (!(p.z > -1.7 && p.z < -0.8 && Math.abs(p.x - 6.35) < 0.5)) throw new Error('not just inside the front door: ' + JSON.stringify(p));
+  // (just inside Old Star's old door in the hollow's north rock: units.js FRONT 6.55, -4.3)
+  if (!(p.z > -3.95 && p.z < -2.9 && Math.abs(p.x - 6.55) < 0.5)) throw new Error('not just inside the front door: ' + JSON.stringify(p));
   await wait(1500);
   await shot('08d-home-front-door');
   // and back out to town the same way (the shops are next)
@@ -648,16 +649,16 @@ await step('cooking', async () => {
 await step('home again + sleep', async () => {
   await go('home', { from: 'forge' });
   await wait(2000);
-  // (wave 22) no build mode, no Builder's Hammer: the house is three rooms (roomSlots.js); the lift panel lists the mine entrance
+  // (wave 22) no build mode, no Builder's Hammer: Old Star's old hollow, your sleeping alcove dug out after the lessons (nooks.js); the lift panel lists the mine entrance
   const b = await page.evaluate(() => {
     const dbg = window.__game.scene.debug, st = window.__game.state;
-    const rooms = dbg.rooms();
+    const nooks = dbg.nooks();
     dbg.interact('Ride the lift');
     const panel = document.body.textContent.includes('Mine entrance');
-    return { hammer: st.owns('builder_hammer'), build: !!dbg.toggleBuild, rooms, panel };
+    return { hammer: st.owns('builder_hammer'), build: !!dbg.toggleBuild || !!dbg.expand, nooks, panel };
   });
   if (b.hammer || b.build) throw new Error('build mode is still about: ' + JSON.stringify(b));
-  if (!b.rooms?.smithy?.built || !b.rooms?.kitchen?.built || !b.rooms?.bed?.built) throw new Error('the rooms: ' + JSON.stringify(b.rooms));
+  if (!b.nooks?.includes('nook_bed') || b.nooks.length !== 1) throw new Error('the alcoves: ' + JSON.stringify(b.nooks));
   if (!b.panel) throw new Error('the lift panel has no mine entrance');
   await liftPanelShown('home');
   const d0 = await page.evaluate(() => window.__game.state.data.day);

@@ -50,7 +50,7 @@ const NEXT = {
   pick: { text: 'A miner without a pick is just a mole with ideas. No pick, no digging. To my <b>forge</b>: we\'ll make you your own.', mood: 'stern', where: 'anvil' },
   mine: { text: 'Copper! The cage drops to the mine entrance. Look for <b>orange specks</b> in the rock and bring me a lump.', mood: 'calm', where: 'lift' },
   forge: { text: 'Copper\'s no good as rock. To the <b>forge</b>: we melt it and hammer you a blade.', mood: 'happy', where: 'anvil' },
-  cook: { text: 'A smith who doesn\'t eat is a skeleton with a hammer. To the <b>hearth</b>!', mood: 'happy', where: 'fire' },
+  cook: { text: 'A smith who doesn\'t eat is a skeleton with a hammer. To the <b>fire pit</b>!', mood: 'happy', where: 'fire' },
 };
 
 /**
@@ -526,7 +526,7 @@ export class HomeLessons {
         const { line } = tools;
         await this.comeOver(tools, 1.0);
         star.gesture(good ? 'cheer' : 'point', 1.6);
-        await line(good ? `That's a ${w?.name || 'blade'}. A real one. Now feed me: <b>the hearth</b>.` : 'Lumpy. It\'ll sell. Now feed me: <b>the hearth</b>.', good ? 'proud' : 'laugh');
+        await line(good ? `That's a ${w?.name || 'blade'}. A real one. Now feed me: <b>fire pit</b>.` : 'Lumpy. It\'ll sell. Now feed me: <b>fire pit</b>.', good ? 'proud' : 'laugh');
       });
       this.placeStarForLesson();
       this.startHomeTutor('cookGo');

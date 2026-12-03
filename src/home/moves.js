@@ -1,6 +1,7 @@
-// The mole's scripted moves at home (mixed into HomeScene): the old cage lift in the smithy's wall
-// (up to the portal, into the cage, the gate rattles shut, the bell, the lever, down into the dark;
-// rising back up into the smithy), and the round front door straight out onto Deep Town's square.
+// The mole's scripted moves at home (mixed into HomeScene): the old cage lift in the hollow's east
+// rock (up to the portal, into the cage, the gate rattles shut, the bell, the lever, down into the
+// dark; rising back up into the hollow), and the old door in the north rock, straight out onto Deep
+// Town's square (wave 22: no caved-in passage, no long walk).
 // There is no digging out of the home: the lift is the way down. The first ride down (the mining
 // lesson) is a cutscene of its own (lessonDrop: the lurch, the guttering lantern, the long drop
 // into the dark; a hold skips it).
@@ -15,7 +16,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 
 export class HomeMoves {
   // ------------------------------------------------------------ the front door
-  /** E on the front door: it swings in and you step out onto Deep Town's square (a short iris). */
+  /** E on the old door: it cracks open on the town's lamplight and you step out onto the square (a short iris). */
   useFrontDoor() {
     if (this.scripted || this.riding || this.game.transitioning || this.leaving) return false;
     const stage = this.lessonStage?.(), star = this.star;
@@ -28,10 +29,10 @@ export class HomeMoves {
     this.leaving = true;
     const a = this.game.audio, leaf = this.cave.doorLeaf;
     a.play('door');
-    // the leaf swings in on its left hinge, the square's lamplight through the gap, then out
-    if (leaf) { const y0 = leaf.rotation.y; this.tween(0.5, (k) => { leaf.rotation.y = y0 - (k * k * (3 - 2 * k)) * 1.4; }); }
+    // the leaf cracks in on its hinge, the square's lamplight through the gap, then out
+    if (leaf) { const y0 = leaf.rotation.y; this.tween(0.45, (k) => { leaf.rotation.y = y0 - (k * k * (3 - 2 * k)) * 0.45; }); }
     const P = this.cave.passage;
-    this.addLight?.({ x: P.x, y: HALL.y + 0.9, z: P.z - 0.2, color: 0xffd090, intensity: 1.2, distance: 3, flicker: 0.05, priority: 9 });
+    this.addLight?.({ x: P.x, y: HALL.y + 0.9, z: P.z + 0.25, color: 0xffd090, intensity: 1.2, distance: 3, flicker: 0.05, priority: 9 });
     this.game.state.flag('homeVisited', true);
     this.later(0.35, () => { this.game.goto('town', { from: 'home' }, { transition: 'iris', center: [0.5, 0.5] }).finally(() => { this.leaving = false; }); });
     return true;
