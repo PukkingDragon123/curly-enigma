@@ -23,6 +23,8 @@ import { el, clamp } from '../core/util.js';
 import { GEO, TONE, FILL, EDGE, GHOST, BISCUIT, BITE, BANDAGE, BLOOD, RUMBLE, pk, gaugeLayers } from './staminaArt.js';
 import { MoleFace } from './staminaFace.js';
 import './stamina.css';
+import { Px, ART_RES } from './uiArt.js';
+import { refine } from './pxFine.js';
 
 const LOW = 0.25; // of the full bar: ember colour, heartbeat
 /** The interface's pixel size (CSS px per art px). */
@@ -34,7 +36,10 @@ export class StaminaBar {
     this.game = hud.game;
     this.px = cssPx();
     this.L = gaugeLayers();
-    this.cv = el('canvas', { class: 'stam-cv pix', width: this.L.W, height: this.L.H });
+    // (wave 22 restore, "high-res": the gauge is drawn per art pixel, then finished at 2 fine px per
+    // art px by pxFine's refine: smoothed contours, leather and brass texture, fine stitches)
+    this.hi = ART_RES > 1 ? new Px(this.L.W, this.L.H, 2) : null;
+    this.cv = el('canvas', { class: 'stam-cv pix', width: this.L.W * (this.hi ? 2 : 1), height: this.L.H * (this.hi ? 2 : 1) });
     this.ctx = this.cv.getContext('2d');
     this.img = this.ctx.createImageData(this.L.W, this.L.H);
     this.buf = new Uint32Array(this.img.data.buffer);
@@ -251,6 +256,17 @@ export class StaminaBar {
       p.vy += 60 * dtp; p.x += p.vx * dtp; p.y += p.vy * dtp;
       const fx = clamp(p.x | 0, 0, W - 1), fy = clamp(p.y | 0, 0, L.H - 1);
       buf[fy * W + fx] = p.k === 'crumb' ? ((fx & 1) ? T.g : T.f) : T.x;
+    }
+    if (this.hi) {
+      const hp = this.hi, Wd = hp.w;
+      hp.d.fill(0);
+      for (let k = 0; k < buf.length; k++) {
+        const v = buf[k], a = v >>> 24;
+        if (a) hp.set(k % Wd, (k / Wd) | 0, ((v & 255) << 16) | (v & 0xff00) | ((v >>> 16) & 255), a);
+      }
+      refine(hp, { seed: 'stam', brown: 'leather' });
+      this.ctx.putImageData(hp.img, 0, 0);
+      return;
     }
     this.ctx.putImageData(this.img, 0, 0);
   }

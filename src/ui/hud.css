@@ -492,5 +492,5 @@ kbd { --kp: var(--px); line-height: calc(var(--px) * 4); }
 .pack-tag { color: #fff0d2; text-shadow: 0 var(--px) 0 #1e1424; border-width: calc(var(--px) * 5); border-image: var(--h-plaque) 5 fill / calc(var(--px) * 5) repeat; padding: 0; }
 .pack-tag::before { display: none; }
 .pack.full .pack-tag { color: #fff0d2; border-image-source: var(--h-plaque); background: #8a2a1e; }
-#ui .belt .stam-dock.docked.show { margin-top: calc(var(--px) * 20); }
+#ui .belt .stam-dock.docked.show { margin-top: calc(var(--px) * 24); }
 #ui.panel-open .belt-label { visibility: hidden; }

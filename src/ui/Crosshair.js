@@ -5,7 +5,8 @@
 import { el } from '../core/util.js';
 import { floatIn, ghost } from './floatType.js';
 import { keepClear } from './uiSolid.js';
-import { Px } from './uiArt.js';
+import { Px, ART_RES } from './uiArt.js';
+import { refine } from './pxFine.js';
 import { HS, holdRing } from './hudSprites.js'; // (wave 20: hand-drawn reticles and hold ring, src/ui/hudMaps.js)
 
 const KINDS = new Set(['none', 'rock', 'ore', 'enemy', 'use']);
@@ -19,7 +20,7 @@ export class Crosshair {
     this.text = null;
     this.q = -1;
     this.ret = el('img', { class: 'pix xh-ret', src: HS.reticle('none'), alt: '' });
-    this.ring = new Px(25, 25, 1);
+    this.ring = new Px(25, 25, ART_RES); // (wave 22 restore: 2×, its curve smoothed per fine pixel)
     this.ring.c.className = 'pix xh-ring';
     this.ring.c.hidden = true;
     this.label = el('span', { class: 'xh-label', hidden: true });
@@ -53,6 +54,7 @@ export class Crosshair {
       this.ring.c.hidden = !q;
       if (q) {
         holdRing(this.ring, q / 24, q >= 24 ? 'f' : kind === 'enemy' ? 'H' : 'G');
+        refine(this.ring, { detail: false, stitch: false });
         this.ring.ctx.putImageData(this.ring.img, 0, 0);
       }
     }

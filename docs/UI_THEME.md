@@ -6,9 +6,16 @@ the "Forgeplate" grey kit (`src/ui/kit/`) are gone. The HUD and panels use v30's
 improve it with small, careful changes. **We don't reinvent it, and we don't add new themes.**
 
 ## The look (binding)
-- **Leather, brass and walnut pixel art** at one art pixel = one `--px` (3 px at 720p, 4 px at 1080p),
-  hand-drawn maps in `src/ui/hudMaps.js` / `hudSprites.js`, `packArt.js`, `invArt.js`, the master
-  palette `src/ui/palette.js`. Bold, readable shapes; plum outlines; no gradients, glow or blur.
+- **Leather, brass and walnut pixel art**: v30's maps and layout (`src/ui/hudMaps.js` / `hudSprites.js`,
+  `packArt.js`, the master palette `src/ui/palette.js`). Bold, readable shapes; plum outlines; no
+  gradients, glow or blur.
+- **High density (the player: no chunky pixels).** Sizes and layout stay on the `--px` grid, but every
+  piece is drawn at 2 fine px per art px (1 fine px = 2 screen px at 1080p): `uiArt.art()` always draws at
+  `ART_RES`, and `pxFine.refine` adds the detail: smoothed contours, leather pores, wood grain, brass dents
+  and glints, and fine slanted stitches with needle holes. The bag uses `packArt`'s pebbled leather,
+  double-stitched edge, rivets and buckles, painted per fine pixel. The live canvases are 2× too: the minimap
+  samples the map per fine pixel, and the stamina gauge and the crosshair's hold ring are refined each
+  frame. `?hires=0` shows the 1× version for A/B shots.
 - **Items** are crisp voxel renders of their 3D models (`src/ui/iconRender.js`, `itemVox.js`) at the
   size they're shown, and they fill their slot (pocket item = slot − 4 `--px`).
 - **No paper carrying text.** Text sits on leather, brass or a walnut plaque, or floats as a short

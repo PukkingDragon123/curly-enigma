@@ -4,7 +4,7 @@
 // lift stations and glow stakes. Markers well above or below you show as ▲ / ▼.
 // Click / tap it (or press M) for the layers below (the underground's layer scene).
 import { el } from '../core/util.js';
-import { Px } from './uiArt.js';
+import { Px, ART_RES } from './uiArt.js';
 import { nearest } from './palette.js';
 const SNAP = new Map();
 /** A marker's own colour, snapped to the master palette (cached). */
@@ -57,7 +57,7 @@ export class Radar {
     this.heading = 0;
     this.time = 0;
     this.errLogged = false;
-    this.screen = new Px(RADAR.screen, RADAR.screen);
+    this.screen = new Px(RADAR.screen, RADAR.screen, ART_RES); // (wave 22 restore: the map sampled per fine pixel, 2× detail)
     this.screen.c.className = 'pix radar-screen';
     this.tag = el('span', { class: 'radar-tag', hidden: true });
     this.el = el('button', {
@@ -169,9 +169,10 @@ export class Radar {
     const col = (v) => (v === 1 ? SCR.open : v === 2 ? SCR.water : v === 3 ? (lavaHot ? SCR.lavaHot : SCR.lava) : v === 4 ? SCR.rock : SCR.unknown);
     const edge = (v) => (v === 1 ? SCR.openEdge : v === 2 ? SCR.waterEdge : v === 3 ? SCR.lavaEdge : 0);
     const world = (u, v) => [d.x + (u * ch + v * sh) * mpp, d.z + (-u * sh + v * ch) * mpp];
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const u = i + 0.5 - R, v = j + 0.5 - R, r = Math.hypot(u, v);
+    const fr = p.r, FN = N * fr, st = 1 / fr;
+    for (let j = 0; j < FN; j++)
+      for (let i = 0; i < FN; i++) {
+        const u = (i + 0.5) * st - R, v = (j + 0.5) * st - R, r = Math.hypot(u, v);
         if (r > R) continue;
         const [wx, wz] = world(u, v);
         const val = sample(wx, wz);
@@ -180,7 +181,7 @@ export class Radar {
           // outline tunnels where they meet rock or the unknown
           let n = false;
           for (const [ou, ov] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const [ax, az] = world(u + ou, v + ov);
+            const [ax, az] = world(u + ou * st, v + ov * st);
             const nv = sample(ax, az);
             if (nv !== val && (nv === 0 || nv === 4)) { n = true; break; }
           }
@@ -188,7 +189,7 @@ export class Radar {
         }
         // the range ring and the cross, dotted in by hand-style dashes over the dark only
         const dark = val === 0 || val === 4;
-        if (dark && (Math.abs(r - R / 2) < 0.5 ? (i + j) % 3 !== 0 : (Math.abs(u) < 0.5 || Math.abs(v) < 0.5) && (i + j) % 2 === 0)) c = SCR.ring;
+        if (dark && (Math.abs(r - R / 2) < st / 2 ? (i + j) % 3 !== 0 : (Math.abs(u) < st / 2 || Math.abs(v) < st / 2) && (i + j) % 2 === 0)) c = SCR.ring;
         // the sweep: a lime arm and a dithered tail (flat palette tones, no blending)
         const a = Math.atan2(u, -v);
         const ad = angDiff(this.sweep, a);
@@ -197,7 +198,7 @@ export class Radar {
           const g = (1 - ad / 1.2) ** 2;
           if (g > BAYER[(j & 3) * 4 + (i & 3)]) c = SCR.sweepTail;
         }
-        p.set(i, j, c);
+        if (fr === 1) p.set(i, j, c); else p.fset(i, j, c);
       }
 
     // markers

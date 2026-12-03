@@ -110,17 +110,25 @@ export function refine(p, o = {}) {
     for (let j = 0; j < W * H; j++) TH[j] = K[j] >= 255 * 16777216 && isThread(C[j]) ? 1 : 0;
     const thAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : TH[y * W + x]);
     const hide = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x] < 255 * 16777216) return 0; const m = matOf(C[y * W + x], brown); return m === LEATHER || m === WOOD ? C[y * W + x] : 0; };
+    const run = (x, y, dx, dy) => { let n = 0; while (n < 4 && thAt(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+    const col = (x, y) => (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x] < 255 * 16777216 ? 0 : C[y * W + x] || 1);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const j = y * W + x;
         if (!TH[j] || !flat[j]) continue;
-        const nTh = thAt(x - 1, y) + thAt(x + 1, y) + thAt(x, y - 1) + thAt(x, y + 1);
-        if (nTh > 1) continue;
-        const hs = [hide(x - 1, y), hide(x + 1, y), hide(x, y - 1), hide(x, y + 1)].filter(Boolean);
-        if (hs.length < 2) continue;
-        const c = C[j], hole = dark(hs[0], 0.35), fx = x * 2, fy = y * 2;
-        put(fx, fy + 1, light(c, 0.2)); put(fx + 1, fy, c);
-        put(fx, fy, hs[0]); put(fx + 1, fy + 1, hole);
+        const hz = thAt(x - 1, y) || thAt(x + 1, y), vt = thAt(x, y - 1) || thAt(x, y + 1);
+        if (hz && vt) continue; // a corner or a patch of cream, not a stitch
+        // a dash: at most 3 thread pixels along it, none beside it
+        const len = hz ? 1 + run(x, y, -1, 0) + run(x, y, 1, 0) : 1 + run(x, y, 0, -1) + run(x, y, 0, 1);
+        if (len > 3) continue;
+        const side = hz ? [col(x, y - 1), col(x, y + 1)] : [col(x - 1, y), col(x + 1, y)];
+        if (thAt(...(hz ? [x, y - 1] : [x - 1, y])) || thAt(...(hz ? [x, y + 1] : [x + 1, y]))) continue;
+        const bed = hide(x - 1, y) || hide(x + 1, y) || hide(x, y - 1) || hide(x, y + 1) || side[0] || side[1];
+        if (!bed) continue;
+        const c = C[j], fx = x * 2, fy = y * 2;
+        // the thread lies slanted across its hole: lit top end, body, and the hole's shadow in the bed
+        put(fx, fy + 1, light(c, 0.18)); put(fx + 1, fy, c);
+        put(fx, fy, mixC(bed, c, 0.15)); put(fx + 1, fy + 1, dark(bed, 0.4));
         touched[j] = 1;
       }
   }
