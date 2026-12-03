@@ -16,7 +16,8 @@ const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: f
 await server.listen();
 const port = server.httpServer.address().port;
 const browser = await chromium.launch({ executablePath: chromePath(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const [VW, VH] = (process.env.SIZE || '1280x720').split('x').map(Number);
+const page = await browser.newPage({ viewport: { width: VW, height: VH } });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push('[pageerror] ' + e.message));

@@ -166,7 +166,8 @@ export class Combat {
     // (wave 12) the first few tells say what they mean, in a word over its head: white = guard,
     // red = too heavy to block, get out of the way
     const st = this.mgr.state, key = e.tellHeavy ? 'tipTellHeavy' : 'tipTell';
-    if (st?.flag && e.dist < 9 && !st.flag(key)) {
+    // (wave 22: the tell is shown on the creature itself, its rim glow and the sound; no words)
+    if (false && st?.flag && e.dist < 9 && !st.flag(key)) {
       this.tellN = this.tellN || {};
       this.tellN[key] = (this.tellN[key] || 0) + 1;
       if (this.tellN[key] >= 3) st.flag(key, true);

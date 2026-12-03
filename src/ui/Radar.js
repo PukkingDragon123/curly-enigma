@@ -158,101 +158,137 @@ export class Radar {
     if (Math.abs(dy) > LEVEL_GAP) this.tag.append(el('img', { class: 'pix', src: HS.tri(dy < 0 ? 'down' : 'up'), alt: dy < 0 ? 'down' : 'up' }), `${Math.abs(dy)}`);
   }
 
+  /**
+   * The phosphor screen, hi-res (wave 22): the explored tunnels sampled at 3 per screen pixel and
+   * scaled up smooth, then the rings, the sweep, the markers and you drawn as shapes at the
+   * screen's own resolution, under a faint scanline.
+   */
   draw() {
-    const d = this.data, p = this.screen, N = RADAR.screen, R = RADAR.r;
-    const range = d.range || 24, mpp = range / R;
+    const d = this.data, N = RADAR.screen, R = RADAR.r;
+    const range = d.range || 24;
     const h = this.heading, ch = Math.cos(h), sh = Math.sin(h);
     const sample = gridSampler(d);
-    const buf = p.d;
-    buf.fill(0);
+    const cssPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4;
+    const Q = Math.max(2, Math.round(cssPx * Math.max(1, Math.min(3, window.devicePixelRatio || 1))));
+    const cv = this.screen.c, S = N * Q;
+    if (cv.width !== S) { cv.width = cv.height = S; cv.style.imageRendering = 'auto'; }
+    const g = cv.getContext('2d');
+    // the terrain
+    const T = N * 3, tr = T / 2, mpp = range / tr;
+    if (!this.terr || this.terr.width !== T) {
+      this.terr = document.createElement('canvas'); this.terr.width = this.terr.height = T;
+      this.tctx = this.terr.getContext('2d'); this.timg = this.tctx.createImageData(T, T); this.tu = new Uint32Array(this.timg.data.buffer);
+    }
     const lavaHot = Math.sin(this.time * 5) > 0.3;
-    const col = (v) => (v === 1 ? SCR.open : v === 2 ? SCR.water : v === 3 ? (lavaHot ? SCR.lavaHot : SCR.lava) : v === 4 ? SCR.rock : SCR.unknown);
-    const edge = (v) => (v === 1 ? SCR.openEdge : v === 2 ? SCR.waterEdge : v === 3 ? SCR.lavaEdge : 0);
+    const abgr = (c, a = 255) => ((a << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
+    const FILL = [0, abgr(0x24502e), abgr(0x1e4a6a), abgr(lavaHot ? 0xa8341c : 0x7a2416), 0];
+    const EDGE = [0, abgr(0x9af07a), abgr(0x8ad8f0), abgr(0xffa060), 0];
+    const tu = this.tu;
+    tu.fill(0);
     const world = (u, v) => [d.x + (u * ch + v * sh) * mpp, d.z + (-u * sh + v * ch) * mpp];
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const u = i + 0.5 - R, v = j + 0.5 - R, r = Math.hypot(u, v);
-        if (r > R) continue;
-        const [wx, wz] = world(u, v);
-        const val = sample(wx, wz);
-        let c = col(val);
-        if (val === 1 || val === 2 || val === 3) {
-          // outline tunnels where they meet rock or the unknown
-          let n = false;
-          for (const [ou, ov] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const [ax, az] = world(u + ou, v + ov);
-            const nv = sample(ax, az);
-            if (nv !== val && (nv === 0 || nv === 4)) { n = true; break; }
-          }
-          if (n) c = edge(val);
-        }
-        // the range ring and the cross, dotted in by hand-style dashes over the dark only
-        const dark = val === 0 || val === 4;
-        if (dark && (Math.abs(r - R / 2) < 0.5 ? (i + j) % 3 !== 0 : (Math.abs(u) < 0.5 || Math.abs(v) < 0.5) && (i + j) % 2 === 0)) c = SCR.ring;
-        // the sweep: a lime arm and a dithered tail (flat palette tones, no blending)
-        const a = Math.atan2(u, -v);
-        const ad = angDiff(this.sweep, a);
-        if (ad < 0.07) c = SCR.sweep;
-        else if (ad < 1.2 && dark) {
-          const g = (1 - ad / 1.2) ** 2;
-          if (g > BAYER[(j & 3) * 4 + (i & 3)]) c = SCR.sweepTail;
-        }
-        p.set(i, j, c);
+    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+      const u = i + 0.5 - tr, v = j + 0.5 - tr;
+      if (u * u + v * v > tr * tr) continue;
+      const [wx, wz] = world(u, v);
+      const val = sample(wx, wz);
+      if (val !== 1 && val !== 2 && val !== 3) continue;
+      let e = false;
+      for (const [ou, ov] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
+        const [ax, az] = world(u + ou, v + ov);
+        const nv = sample(ax, az);
+        if (nv !== val && (nv === 0 || nv === 4)) { e = true; break; }
       }
-
+      tu[j * T + i] = e ? EDGE[val] : FILL[val];
+    }
+    this.tctx.putImageData(this.timg, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, S, S);
+    g.setTransform(Q, 0, 0, Q, 0, 0); // screen px from here (0..N)
+    const disc = new Path2D(); disc.arc(R, R, R, 0, TAU);
+    g.save(); g.clip(disc);
+    let rg = g.createRadialGradient(R - 4, R - 5, 2, R, R, R);
+    rg.addColorStop(0, '#16301e'); rg.addColorStop(1, '#08140c');
+    g.fillStyle = rg; g.fillRect(0, 0, N, N);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(this.terr, 0, 0, N, N);
+    // the range ring and the cross, dashed
+    g.strokeStyle = 'rgba(140,220,120,.35)'; g.lineWidth = 0.35; g.setLineDash([1.2, 1]);
+    g.beginPath(); g.arc(R, R, R / 2, 0, TAU); g.stroke();
+    g.beginPath(); g.moveTo(R, 1); g.lineTo(R, N - 1); g.moveTo(1, R); g.lineTo(N - 1, R); g.stroke();
+    g.setLineDash([]);
+    // the sweep: a lime arm and a fading wake behind it
+    const a0 = this.sweep - Math.PI / 2;
+    if (g.createConicGradient) {
+      const cg = g.createConicGradient(a0 - 1.2, R, R);
+      cg.addColorStop(0, 'rgba(150,240,110,0)'); cg.addColorStop(1.2 / TAU, 'rgba(150,240,110,.32)'); cg.addColorStop(1.2 / TAU + 0.001, 'rgba(150,240,110,0)'); cg.addColorStop(1, 'rgba(150,240,110,0)');
+      g.fillStyle = cg; g.fillRect(0, 0, N, N);
+    }
+    g.strokeStyle = 'rgba(200,255,160,.85)'; g.lineWidth = 0.45;
+    g.beginPath(); g.moveTo(R, R); g.lineTo(R + Math.cos(a0) * R, R + Math.sin(a0) * R); g.stroke();
     // markers
     const marks = d.markers || [];
-    const toScreen = (m) => {
-      const dx = m.x - d.x, dz = m.z - d.z;
-      return [(dx * ch - dz * sh) / mpp, (dx * sh + dz * ch) / mpp];
-    };
-    // danger zones first (they sit under everything else)
+    const mppS = range / R;
+    const toScreen = (m) => { const dx = m.x - d.x, dz = m.z - d.z; return [(dx * ch - dz * sh) / mppS, (dx * sh + dz * ch) / mppS]; };
+    const css = (c) => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);
     for (const m of marks) {
       if (m.kind !== 'danger') continue;
-      const [u, v] = toScreen(m);
-      const rr = (m.r || 4) / mpp;
+      const [u, v] = toScreen(m), rr = (m.r || 4) / mppS;
       if (Math.hypot(u, v) - rr > R) continue;
-      const pulse = 0.55 + Math.sin(this.time * 6) * 0.35;
-      const color = m.color != null ? snapC(m.color) : MARK_COLOR.danger;
-      for (let j = Math.floor(R + v - rr - 1); j <= R + v + rr + 1; j++)
-        for (let i = Math.floor(R + u - rr - 1); i <= R + u + rr + 1; i++) {
-          if (i < 0 || j < 0 || i >= N || j >= N) continue;
-          const pu = i + 0.5 - R, pv = j + 0.5 - R;
-          if (Math.hypot(pu, pv) > R) continue;
-          const dd = Math.hypot(pu - u, pv - v);
-          if (dd > rr) continue;
-          if (dd > rr - 1) { if (pulse > 0.4 || (i + j) & 1) p.set(i, j, color); }
-          else if (((i + j) & 3) === 0 && pulse > 0.5) p.set(i, j, color);
-        }
+      const pulse = 0.55 + Math.sin(this.time * 6) * 0.35, col = css(m.color != null ? m.color : MARK_COLOR.danger);
+      g.globalAlpha = 0.18 * pulse; g.fillStyle = col; g.beginPath(); g.arc(R + u, R + v, rr, 0, TAU); g.fill();
+      g.globalAlpha = 0.5 + 0.5 * pulse; g.strokeStyle = col; g.lineWidth = 0.5; g.setLineDash([1, 0.7]); g.stroke(); g.setLineDash([]);
+      g.globalAlpha = 1;
     }
     for (const m of marks) {
       if (m.kind === 'danger') continue;
-      const [u, v] = toScreen(m);
-      const dist = Math.hypot(u, v);
-      const color = m.color != null ? snapC(m.color) : MARK_COLOR[m.kind] ?? SCR.you;
+      const [u, v] = toScreen(m), dist = Math.hypot(u, v), col = css(m.color != null ? m.color : MARK_COLOR[m.kind] ?? SCR.you);
       if (dist > R - 2.5) {
-        if (m.kind === 'town' || m.kind === 'home' || (m.kind === 'quest' && Math.sin(this.time * 5) > -0.4)) this.rimArrow(u / dist, v / dist, color);
+        if (m.kind === 'town' || m.kind === 'home' || (m.kind === 'quest' && Math.sin(this.time * 5) > -0.4)) this.rimArrow(u / dist, v / dist, col, g);
         continue;
       }
-      const c = color;
-      const cx = R + u, cy = R + v;
-      const dy = (m.y ?? d.y) - d.y;
+      const cx = R + u, cy = R + v, dy = (m.y ?? d.y) - d.y;
       if (m.kind === 'enemy' && Math.sin(this.time * 14) < -0.2) continue;
       if (m.kind === 'quest' && Math.sin(this.time * 5) < -0.5) continue;
-      if (Math.abs(dy) > LEVEL_GAP && m.kind !== 'home' && m.kind !== 'town' && m.kind !== 'quest') { plotGlyph(p, dy > 0 ? 'up' : 'down', cx, cy, c, SCR.ink); continue; }
-      const glyph = m.kind === 'ore' ? 'ore' : m.kind === 'enemy' ? 'enemy' : m.kind === 'stake' ? 'stake' : m.kind;
-      plotGlyph(p, glyph, cx, cy, c, SCR.ink);
-      if (Math.abs(dy) > LEVEL_GAP) plotGlyph(p, dy > 0 ? 'up' : 'down', cx + 4, cy - 2, c, SCR.ink);
+      if (Math.abs(dy) > LEVEL_GAP && m.kind !== 'home' && m.kind !== 'town' && m.kind !== 'quest') { glyph(g, dy > 0 ? 'up' : 'down', cx, cy, col); continue; }
+      glyph(g, m.kind, cx, cy, col);
+      if (Math.abs(dy) > LEVEL_GAP) glyph(g, dy > 0 ? 'up' : 'down', cx + 3, cy - 2, col, 0.7);
     }
-    // you, always pointing up
-    plotGlyph(p, 'you', R, R + 0.5, SCR.you, SCR.ink);
-    p.ctx.putImageData(p.img, 0, 0);
+    glyph(g, 'you', R, R + 0.3, '#fff0d2');
+    // scanlines and a faint curved-glass vignette
+    g.fillStyle = 'rgba(0,0,0,.12)';
+    for (let y = 0; y < N; y += 0.75) g.fillRect(0, y, N, 0.25);
+    rg = g.createRadialGradient(R, R, R * 0.6, R, R, R);
+    rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.45)');
+    g.fillStyle = rg; g.fillRect(0, 0, N, N);
+    g.restore();
   }
 
-  /** A little arrow on the rim pointing toward something out of range (8 directions, crisp). */
-  rimArrow(ux, uy, color) {
-    const R = RADAR.r;
-    const sector = ((Math.round(Math.atan2(ux, -uy) / (Math.PI / 4)) % 8) + 8) % 8;
-    plotGlyph(this.screen, 'a' + sector, R + ux * (R - 3.6), R + uy * (R - 3.6), color, SCR.ink);
+  /** A little arrow on the rim pointing toward something out of range. */
+  rimArrow(ux, uy, color, g) {
+    const R = RADAR.r, x = R + ux * (R - 2.6), y = R + uy * (R - 2.6), a = Math.atan2(uy, ux);
+    g.save(); g.translate(x, y); g.rotate(a);
+    g.beginPath(); g.moveTo(2, 0); g.lineTo(-1.4, -1.6); g.lineTo(-0.6, 0); g.lineTo(-1.4, 1.6); g.closePath();
+    g.lineWidth = 0.7; g.strokeStyle = '#120a10'; g.stroke(); g.fillStyle = color; g.fill();
+    g.restore();
   }
+}
+
+/** A marker on the radar screen as a crisp shape with an ink edge. */
+function glyph(g, kind, x, y, col, k = 1) {
+  g.save(); g.translate(x, y); g.scale(k, k);
+  g.lineWidth = 0.55; g.strokeStyle = '#120a10'; g.fillStyle = col; g.lineJoin = 'round';
+  const path = new Path2D();
+  switch (kind) {
+    case 'you': path.moveTo(0, -2.2); path.lineTo(1.6, 1.6); path.lineTo(0, 0.8); path.lineTo(-1.6, 1.6); path.closePath(); break;
+    case 'ore': path.moveTo(0, -1.6); path.lineTo(1.3, 0); path.lineTo(0, 1.6); path.lineTo(-1.3, 0); path.closePath(); break;
+    case 'enemy': path.moveTo(0, -1.6); path.lineTo(1.5, 1.2); path.lineTo(-1.5, 1.2); path.closePath(); break;
+    case 'home': case 'town': path.moveTo(0, -1.9); path.lineTo(1.7, -0.2); path.lineTo(1.2, -0.2); path.lineTo(1.2, 1.5); path.lineTo(-1.2, 1.5); path.lineTo(-1.2, -0.2); path.lineTo(-1.7, -0.2); path.closePath(); break;
+    case 'quest': for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * TAU, r = i & 1 ? 0.8 : 1.9; path.lineTo(Math.cos(a) * r, Math.sin(a) * r); } path.closePath(); break;
+    case 'up': path.moveTo(0, -1.4); path.lineTo(1.3, 0.8); path.lineTo(-1.3, 0.8); path.closePath(); break;
+    case 'down': path.moveTo(0, 1.4); path.lineTo(1.3, -0.8); path.lineTo(-1.3, -0.8); path.closePath(); break;
+    case 'station': path.rect(-1.2, -1.2, 2.4, 2.4); break;
+    default: path.arc(0, 0, 1.1, 0, TAU);
+  }
+  g.stroke(path); g.fill(path);
+  g.restore();
 }

@@ -651,9 +651,11 @@ const FX_KEY = 'moleforge.fx';
  * after a while of headroom (a tier that failed is not retried for a minute).
  */
 export const TIERS = [
-  { name: 'ultra', px: 2.3e6, fx: 'high', ao: 2 },
-  { name: 'high', px: 1.4e6, fx: 'high', ao: 2 },
-  { name: 'balanced', px: 1.4e6, fx: 'low', ao: 1 }, // cheaper effects before fewer pixels
+  // (wave 22: "the game should look crisp": a 1080p screen renders at full resolution on 'high',
+  // 1440p on 'ultra'; the lower tiers stay for slow machines and the graphics settings)
+  { name: 'ultra', px: 3.8e6, fx: 'high', ao: 2 },
+  { name: 'high', px: 2.2e6, fx: 'high', ao: 2 },
+  { name: 'balanced', px: 2.2e6, fx: 'low', ao: 1 }, // cheaper effects before fewer pixels
   { name: 'medium', px: 0.8e6, fx: 'low', ao: 1 },
   { name: 'low', px: 0.42e6, fx: 'low', ao: 1 },
   { name: 'lower', px: 0.27e6, fx: 'low', ao: 0 },

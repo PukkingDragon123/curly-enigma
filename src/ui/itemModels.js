@@ -43,6 +43,34 @@ const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const LIN8 = new Float32Array(256).map((_, i) => lin(i / 255));
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3();
 
+const HALF = new THREE.Matrix4().makeScale(0.5, 0.5, 0.5);
+/**
+ * A voxel grid at twice the density (wave 22: "add detail with a finer voxel density"): each voxel
+ * becomes 2×2×2, and on solid forms (a voxel with 3+ filled neighbours) a sub-voxel whose corner
+ * faces two or more open sides is cut away: edges and corners come out bevelled instead of
+ * stair-stepped, while thin parts (hafts, stems, wires) keep their full width.
+ */
+function refine(g) {
+  const W = g.w, H = g.h, D = g.d, src = g.data;
+  const f = new PGrid(W * 2, H * 2, D * 2), out = f.data, W2 = W * 2, H2 = H * 2;
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D ? 0 : src[x + W * (y + H * z)]);
+  for (let z = 0; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = src[x + W * (y + H * z)];
+    if (!v) continue;
+    const nx0 = at(x - 1, y, z) ? 1 : 0, nx1 = at(x + 1, y, z) ? 1 : 0, ny0 = at(x, y - 1, z) ? 1 : 0;
+    const ny1 = at(x, y + 1, z) ? 1 : 0, nz0 = at(x, y, z - 1) ? 1 : 0, nz1 = at(x, y, z + 1) ? 1 : 0;
+    const solid = nx0 + nx1 + ny0 + ny1 + nz0 + nz1 >= 3;
+    for (let k = 0; k < 2; k++) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      if (solid) {
+        const open = (i ? !nx1 : !nx0) + (j ? !ny1 : !ny0) + (k ? !nz1 : !nz0);
+        if (open >= 2) continue;
+      }
+      out[x * 2 + i + W2 * (y * 2 + j + H2 * (z * 2 + k))] = v;
+    }
+  }
+  return f;
+}
+
 class Buf {
   constructor() { this.P = []; this.N = []; this.C = []; this.G = []; this.I = []; this.vox = Infinity; }
   get n() { return this.P.length / 3; }
@@ -107,8 +135,12 @@ class Buf {
   }
   /** A PGrid, meshed with the props mesher (AO baked in, glow levels kept). */
   pgrid(grid, o = {}) {
-    const m = meshProp(grid, { pivot: o.pivot ?? [grid.w / 2, 0, grid.d / 2], scale: 1, ao: true });
+    // (wave 22) twice the voxel density, the edges of solid forms chamfered (./refine below)
+    const fine = grid.w * grid.h * grid.d <= 160000 ? refine(grid) : null;
+    const pv = o.pivot ?? [grid.w / 2, 0, grid.d / 2];
+    const m = meshProp(fine || grid, { pivot: fine ? pv.map((v) => v * 2) : pv, scale: 1, ao: true });
     if (!m.nv) return;
+    if (fine) o = { ...o, matrix: o.matrix ? o.matrix.clone().multiply(HALF) : HALF };
     const nor = new Float32Array(m.nv * 3);
     for (let i = 0; i < m.nv * 3; i++) nor[i] = m.nor[i] / 127;
     const col = m.col, glw = m.glw;

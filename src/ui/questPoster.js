@@ -8,6 +8,8 @@ import { Px, art } from './uiArt.js';
 import { PICS, PIC_INK } from './posterPics.js';
 import { ITEMS } from '../data/items.js';
 import { nearest } from './palette.js';
+import { cached } from './hudPaint.js';
+import { poster as paintPoster } from './hudPieces.js';
 
 export const INK = 0x1e1424; // plum-black, never pure black
 const RIM = 0x4a2420;
@@ -97,6 +99,12 @@ export function posterArt(id, look, k) {
   }, { res: 1 });
 }
 export const posterRows = (k) => TOP.length + k * MID_H + BOT.length;
+/** (wave 22) The same poster painted hi-res (hudPieces.poster): torn paper, the woodcut printed in. */
+export function posterHi(id, look, k) {
+  const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4;
+  return cached(`qpHi:${id}:${k}:${u}:${window.devicePixelRatio || 1}`, () => paintPoster(POSTER_W, posterRows(k), u, look,
+    { rows: PICS[look.motif].rows, pal: { ...PIC_INK, a: look.acc[0], A: look.acc[1] } }, [PIC_X, PIC_Y], (id || '').length * 7 + k));
+}
 
 /** The bit of a torn-off poster left on the nail (its own paper). */
 const SCRAP = [

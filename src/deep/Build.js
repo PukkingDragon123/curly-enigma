@@ -26,7 +26,8 @@ import { VOX, M, MAT, ORE_BASE } from './materials.js';
 import { OPAQUE } from './Mesher.js';
 import { key3, CB } from './World.js';
 import { VoxelGrid, meshGridGreedy } from '../gfx/Voxel.js';
-import { iconCanvas, pixelTexture, iconURL } from '../gfx/PixelArt.js';
+import { iconURL } from '../gfx/PixelArt.js';
+import { itemMesh } from '../ui/itemModels.js';
 import { ITEMS } from '../data/items.js';
 import * as Inv from '../core/inventory.js';
 import { kgOf } from '../core/weight.js';
@@ -65,6 +66,23 @@ function yieldOf(m, kind) {
   if (d.snd === 'gravel') return ['blk_cobble', 0.5];
   if (d.snd === 'stone' || d.snd === 'crystal') return ['blk_cobble', 1];
   return null;
+}
+
+/** An item's 3D model, ~0.18 m across and centred (what pops out of a broken block). */
+function popGeo(id, size = 0.18) {
+  const m = itemMesh(id);
+  if (!m) return null;
+  const { P, N, C, I } = m.M;
+  const pos = new Float32Array(P.length);
+  let y1 = 0;
+  for (let i = 1; i < P.length; i += 3) y1 = Math.max(y1, P[i]);
+  for (let i = 0; i < P.length; i += 3) { pos[i] = P[i] * size; pos[i + 1] = (P[i + 1] - y1 / 2) * size; pos[i + 2] = P[i + 2] * size; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(new THREE.Uint32BufferAttribute(I, 1));
+  return g;
 }
 
 export class Build {
@@ -621,10 +639,12 @@ export class Build {
       mesh = new THREE.Mesh(miniBlockGeo(b.m), this.objMat);
       mesh.layers.enable(LAYER_OUTLINE);
     } else {
-      this.popTex ||= {};
-      const tex = (this.popTex[id] ||= pixelTexture(iconCanvas(id)));
-      mesh = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.5, depthWrite: true }));
-      mesh.scale.setScalar(0.16);
+      // (wave 22: the item's own 3D model, never a flat card)
+      this.popGeo ||= {};
+      const geo = (this.popGeo[id] ||= popGeo(id));
+      if (!geo) return;
+      mesh = new THREE.Mesh(geo, this.objMat);
+      mesh.layers.enable(LAYER_OUTLINE);
     }
     mesh.position.set(x, y, z);
     this.root.add(mesh);

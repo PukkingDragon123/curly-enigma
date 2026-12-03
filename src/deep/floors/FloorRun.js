@@ -149,10 +149,12 @@ export class FloorRun {
     setTimeout(() => {
       if (sc.game.scene !== sc || !sc.camera) return;
       sc.camera.updateMatrixWorld();
-      const at = sc.camera.localToWorld(new THREE.Vector3(0, 0.18, -1.6));
-      sc.game.ui.floatText?.(n <= 1 ? 'Mine entrance' : `Floor ${n}`, at, { kind: 'reveal', life: 2.6, size: 1.7 });
-      const at2 = sc.camera.localToWorld(new THREE.Vector3(0, 0.0, -1.6));
-      sc.game.ui.floatText?.(layerName(n) + (F.warden ? ` · ${WARDENS[F.warden]?.name}` : ''), at2, { kind: F.warden ? 'bad' : 'info', life: 2.6, size: 0.9 });
+      // (wave 22: the floor and its layer show on the HUD's depth plate, which flips over as you
+      // arrive; only a warden floor gets a word in the view, high up and small)
+      if (F.warden) {
+        const at2 = sc.camera.localToWorld(new THREE.Vector3(0, 0.42, -1.6));
+        sc.game.ui.floatText?.(WARDENS[F.warden]?.name || 'Warden', at2, { kind: 'bad', life: 2.4 });
+      }
       sc.audio.play(F.warden ? 'rumble_hit' : 'chime2', { vol: 0.35 });
       if (newStop && n > 1) sc.game.ui.toast(`<b>Checkpoint</b> · the lift stops at floor ${n} now`, { kind: 'good', dur: 3000 });
     }, 700);
@@ -239,7 +241,7 @@ export class FloorRun {
       if (!out.length) { for (let i = 0; i < n; i++) { const e = en.debugSpawn(kind, D.x + (i - n / 2) * 0.9, D.y + 0.3, D.z + (i % 2) * 0.8, { zone: this.zone }); if (e) out.push(e); } }
       D.members = out;
       D.kind = kind;
-      if (out.length) { this.sayAt('A den', D.x, D.y + 2.2, D.z, 'bad', 1.1); sc.audio.play('rumble_hit', { vol: 0.4 }); }
+      if (out.length) { this.sayAt('A den', D.x, D.y + 2.2, D.z, 'bad'); sc.audio.play('rumble_hit', { vol: 0.4 }); }
       else D.cleared = true;
       return;
     }
@@ -373,7 +375,6 @@ export class FloorRun {
     for (let k = 0; k < (big ? 14 : 8); k++) setTimeout(() => sc.fx.glints?.(it.x + (Math.random() - 0.5) * 0.4, it.y + 0.45 + Math.random() * 0.3, it.z + (Math.random() - 0.5) * 0.4), k * 40);
     this.roll(it.kind).forEach((l, i) => setTimeout(() => this.lootPop(l, it.x, it.y + 0.5, it.z, { up: 4.4, spread: 0.9 }), 260 + i * 130));
     this.st.emit('act', { type: 'chest', kind: it.kind, n: this.n });
-    if (big) this.sayAt('Treasure!', it.x, it.y + 1.2, it.z, 'reveal', 1.2);
   }
 
   target(eye, dir, reach) {

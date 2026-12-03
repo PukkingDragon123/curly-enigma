@@ -22,9 +22,10 @@ import { SFX } from './bookSfx.js';
 import { QuestMarks } from './QuestMarks.js';
 import { npcFace } from './npcFace.js';
 import {
-  posterLook, posterArt, scrapArt, corkArt, nailArt, rodArt, sheetArt, curlArt, twineArt, pipArt, tickArt, arrowArt, brief, shortGold, PSFX,
-  POSTER_W, TITLE_Y, MID_H,
+  posterLook, posterArt, posterHi, scrapArt, corkArt, nailArt, rodArt, sheetArt, curlArt, twineArt, pipArt, tickArt, arrowArt, brief, shortGold, PSFX,
+  POSTER_W, TITLE_Y, MID_H, SCROLL_W, SHEET_W,
 } from './questPoster.js';
+import * as PIECES from './hudPieces.js';
 import './quests.css';
 
 // ?qtslow=N plays the poster's animations N times slower (for screenshots of single frames)
@@ -111,6 +112,16 @@ export class Tracker {
     root.setProperty('--qt-curl', `url("${curlArt()}")`);
     if (SLOW > 1) root.setProperty('--qt-slow', SLOW);
     root.setProperty('--qt-twine', `url("${twineArt()}")`);
+    // (wave 22) the scroll's pieces and the cork and nail, painted hi-res
+    try {
+      const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4;
+      const put = (n, cv) => root.setProperty(n, `url("${cv.toDataURL()}")`);
+      put('--qt-rod', PIECES.rod(SCROLL_W * u, 7 * u));
+      put('--qt-sheet', PIECES.sheetTile(SHEET_W * u, 24 * u));
+      put('--qt-twine', PIECES.twine(SCROLL_W * u, 14 * u));
+      this.cork.src = PIECES.cork(26 * u, 9 * u).toDataURL();
+      this.nail.src = PIECES.nail(5 * u, 6 * u).toDataURL();
+    } catch (e) { console.warn('tracker art', e); }
     this.marks = ui.questMarks = new QuestMarks(ui);
     // draw the book's little pictures while nothing's happening, so the first opening is instant
     const warm = () => { try { for (const k of ['quests', 'map', 'skills', 'index', 'lore']) BART.tab(k); for (const k of PIN_KINDS) BART.pin(k); pipArt(true); pipArt(false); for (let k = 0; k < 8; k++) ARROW(k); } catch (e) { /* noop */ } };
@@ -367,7 +378,7 @@ export class Tracker {
     if (this._posterKey === key) return;
     this._posterKey = key;
     this.poster.style.height = `calc(var(--px) * ${27 + k * MID_H + 6})`;
-    this.poster.style.backgroundImage = `url("${posterArt(this.shown.id, this.look, k)}")`;
+    this.poster.style.backgroundImage = `url("${posterHi(this.shown.id, this.look, k)}")`; // (wave 22: painted hi-res)
   }
 
   show(v, { instant = false } = {}) {

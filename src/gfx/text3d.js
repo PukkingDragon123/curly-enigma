@@ -94,6 +94,11 @@ const KINDS = {
 const RAINBOW_LIN = [0xffe066, 0xffb0e0, 0xa0f0ff, 0xc0ff9a].map((h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; });
 
 const TONES = new Set(['great', 'good', 'bad', 'meh', 'info']);
+// (wave 22) callouts: words (not numbers) of these kinds ("A den", a creature's intro, "Too tough!")
+// show one at a time, small, queued behind each other (a queued one goes stale after a few seconds)
+const CALLOUT_KINDS = new Set(['reveal', 'alert', 'info', 'bad', 'tough', 'weak']);
+const CALLOUT_SIZE = 0.03, CALLOUT_LIFE = 2.2, CALLOUT_STALE = 3000;
+const isCallout = (s, kind) => CALLOUT_KINDS.has(kind) && /[A-Z]{2}/.test(s) && !/^[+\-×]?\s*\d/.test(s);
 const darkHex = (h, k) => (Math.round(((h >> 16) & 255) * k) << 16) | (Math.round(((h >> 8) & 255) * k) << 8) | Math.round((h & 255) * k);
 
 /** The tone of a colour: gold → great, green → good, red → bad, cool → meh, else info. */
@@ -328,6 +333,16 @@ class Text3D {
     st.size *= o.size ?? 1;
     if (o.life) st.life = o.life;
     if (o.rainbow) st.rainbow = true;
+    if (isCallout(s, kind) && o.callout !== false) {
+      if (this.callout && this.words.includes(this.callout)) {
+        this.cq ||= [];
+        if (!this.cq.some((q) => clean(q.s) === s) && this.callout.text !== s) { this.cq.push({ s: text, pos: { x: pos.x, y: pos.y, z: pos.z }, o, at: performance.now() }); if (this.cq.length > 3) this.cq.shift(); }
+        return null;
+      }
+      st.size = Math.min(st.size, CALLOUT_SIZE);
+      st.life = Math.min(st.life, CALLOUT_LIFE);
+      st.punch *= 0.5;
+    }
     const L = layout(s, o.wrap ?? WRAP);
     // over the caps: the oldest words go
     while (this.words.length >= MAX_WORDS) this.words.shift();
@@ -360,6 +375,7 @@ class Text3D {
       drift: (rnd() - 0.5) * 0.3, sizeK: 1, yaw0: (rnd() < 0.5 ? -1 : 1) * (0.1 + rnd() * 0.12),
     };
     this.words.push(w);
+    if (isCallout(s, kind) && o.callout !== false) this.callout = w;
     this.group.visible = true;
     return w;
   }
@@ -418,6 +434,10 @@ class Text3D {
     this.last = now;
     const dt = this.freeze ? 0 : Math.min(0.05, Math.max(0, dtRaw)) * (this.timeScale ?? 1);
     const words = this.words;
+    if (this.cq?.length && !(this.callout && words.includes(this.callout))) {
+      this.callout = null;
+      while (this.cq.length) { const q = this.cq.shift(); if (now - q.at < CALLOUT_STALE) { this.spawn(q.s, q.pos, q.o); break; } }
+    }
     if (!words.length) {
       if (this.group.visible) { this.group.visible = false; this.mesh.count = this.ghost.count = 0; }
       this.last = 0;

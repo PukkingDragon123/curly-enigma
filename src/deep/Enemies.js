@@ -545,7 +545,12 @@ export class Enemies {
     this.sound('emote', { kind: 'alert' }, e.dist);
     const mk = markK(e.K ?? 1); // (wave 19: over a small head, lower and smaller)
     const p = e.headPos ? e.headPos(_r).add(_p.set(0, 0.15 * mk, 0)) : _r.set(e.center.x, e.center.y + e.hitR * e.size + 0.2 * mk, e.center.z);
-    this.floatAt('!', p, '#ffd84a', 1.4 * mk, 'alert');
+    // (wave 22: no "!" word: a quick spark burst over its head, in the world)
+    const fx = this.fx;
+    if (fx?.spawn) for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      fx.spawn({ x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * 0.9, vy: 1.2 + Math.sin(a) * 0.5, vz: Math.sin(a) * 0.9, life: 0.32, size: 0.035 * mk, color: 0xffd84a, glow: true, drag: 5 });
+    }
   }
 
   /** First good look at a species: index entry + an intro toast the very first time. */
@@ -557,7 +562,7 @@ export class Enemies {
     if (fresh && INTRO[id]) {
       const mk = markK(e.K ?? 1);
       const p = e.headPos ? e.headPos(_r).add(_p.set(0, 0.35 * mk, 0)) : _r.set(e.center.x, e.center.y + e.hitR * e.size + 0.4 * mk, e.center.z);
-      this.ui?.floatText?.(INTRO[id], { x: p.x, y: p.y, z: p.z }, { kind: 'reveal', life: 3, size: 0.9 * Math.max(0.75, mk) });
+      this.ui?.floatText?.(INTRO[id], { x: p.x, y: p.y, z: p.z }, { kind: 'reveal', life: 2.6 });
     }
   }
 

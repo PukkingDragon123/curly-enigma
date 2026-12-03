@@ -11,6 +11,7 @@ import { iconURL } from '../gfx/PixelArt.js';
 import { installHudArt } from './hudArt.js';
 import { StaminaBar } from './Stamina.js';
 import { HS, installHudSprites } from './hudSprites.js'; // (wave 20: the hand-drawn maps, src/ui/hudMaps.js)
+import { installHudSkin } from './hudSkin.js'; // (wave 22: hi-res painted pieces over them)
 
 const CALM_AFTER = 9; // seconds of nothing happening before the corners tuck away
 
@@ -21,6 +22,7 @@ export class Hud {
     const st = this.game.state;
     installHudArt();
     installHudSprites();
+    installHudSkin();
     this.goldShown = st.gold;
     this.pouchT = 0;
     this.pinned = 0;

@@ -22,6 +22,7 @@
 import { el, clamp } from '../core/util.js';
 import { GEO, TONE, FILL, EDGE, GHOST, BISCUIT, BITE, BANDAGE, BLOOD, RUMBLE, pk, gaugeLayers } from './staminaArt.js';
 import { MoleFace } from './staminaFace.js';
+import { surface, rr, plate, well, fill, bevel, outline, rivet, IRON, WOOD } from './hudPaint.js';
 import './stamina.css';
 
 const LOW = 0.25; // of the full bar: ember colour, heartbeat
@@ -173,7 +174,8 @@ export class StaminaBar {
   /** A few crumbs off the mouth (a chomp). */
   crumbs() {
     const f = this.face;
-    const x = GEO.face.x + f.mouth.x + f.bob.x, y = GEO.face.y + f.mouth.y + f.bob.y;
+    const R = this.hi?.R || 1; // (the face is rendered R picture px per art px)
+    const x = GEO.face.x + (f.mouth.x + f.bob.x) / R, y = GEO.face.y + (f.mouth.y + f.bob.y) / R;
     for (let k = 0; k < 2; k++) this.parts.push({ k: 'crumb', x: x + Math.random() * 3 - 1, y, vx: Math.random() * 10 - 2, vy: -5 - Math.random() * 5, life: 0.55 });
   }
 
@@ -182,102 +184,167 @@ export class StaminaBar {
    * hatching of what was just spent, the biscuit, the bandage and its blood), the face, the rim over
    * it, the rumble marks and the crumbs. Every pixel comes from the hand-made maps.
    */
+  // ---------------------------------------------------------------- hi-res painting (wave 22)
+  /** The device px per art px, the canvas sized to match, the face rendered at that density. */
+  sizeHi() {
+    const u = cssPx(), dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)), L = this.L;
+    const K = u * dpr;
+    if (this.hi && this.hi.K === K) return this.hi;
+    this.cv.width = Math.round(L.W * K); this.cv.height = Math.round(L.H * K);
+    const R = Math.max(2, Math.min(6, Math.round(K)));
+    this.face.setBox(GEO.face.w, GEO.face.h, R);
+    this.hi = { K, u, dpr, R, back: paintBack(L, u, dpr), front: paintFront(L, u, dpr), faceCv: document.createElement('canvas') };
+    return this.hi;
+  }
+
   render(fdt) {
-    const L = this.L, W = L.W, buf = this.buf, c = GEO.ch, t = this.t, T = TONE;
-    buf.set(L.base);
-    const x0 = c.x0, y0 = c.y0, CW = c.x1 - c.x0 + 1, CH = c.y1 - c.y0 + 1;
-    const low = this.s < LOW;
-    const A = low ? T.ember : T.amber;
-    // on a heartbeat the ember goes up a tone (a recolour, no glow)
-    const up = (low && this.env > 0.45) || this.gainT > 0.4;
-    const tone = (ch) => A[up ? (ch === 'c' ? 'b' : 'a') : ch];
-    const sW = Math.round(this.s * CW), gW = Math.round(this.ghost * CW);
-    const hunX = Math.round(CW * (1 - this.hu)), injX = Math.min(hunX, Math.round(CW * (1 - this.hu - this.inj)));
-    const frame = this.slosh > 0.25 || this.sv > 0.02 ? Math.floor(t * 9) % 3 : Math.floor(t * 1.5) % 2 ? 0 : 1;
-    const drift = Math.floor(t * 5);
-    for (let j = 0; j < CH; j++) {
-      const row = (y0 + j) * W;
-      const eS = sW > 1 ? sW - EDGE[frame][j] : sW;
-      for (let i = 0; i < Math.min(injX, CW); i++) {
-        const idx = row + x0 + i;
-        if (i < eS) {
-          let ch = FILL.rows[j];
-          if (j === 1 && (i + drift) % FILL.period < FILL.dash) ch = 'a';
-          buf[idx] = i >= eS - 1 - (this.gainT > 0 ? 1 : 0) ? (j < 2 ? T.e : A.a) : tone(ch);
-        } else if (i < gW) {
-          if (GHOST[j][i & 3] === 'e' && (this.ghostT > 0 || (i & 1) === 0)) buf[idx] = T.e;
-        }
-      }
-      // hunger: the biscuit, tiled from its right end so it doesn't crawl, bitten at its front
-      for (let i = hunX; i < CW; i++) {
-        const ch = BISCUIT[j][(CW - 1 - i) % BISCUIT[0].length];
-        buf[row + x0 + i] = this.flashH > 0.3 ? T.g : T[ch];
-      }
-      if (this.hu > 0.004) for (let b = 0; b < 3; b++) {
-        const ch = BITE[j][b], i = hunX - 1 + b;
-        if (ch !== '.' && i >= 0 && i < CW) buf[row + x0 + i] = T[ch];
-      }
+    const hi = this.sizeHi(), { u, dpr } = hi, g = this.ctx, c = GEO.ch, t = this.t;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.cv.width, this.cv.height);
+    g.drawImage(hi.back, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); // CSS px from here
+    const low = this.s < LOW, up = (low && this.env > 0.45) || this.gainT > 0.4;
+    const tx = c.x0 * u, ty = c.y0 * u, tw = (c.x1 - c.x0 + 1) * u, th = (c.y1 - c.y0 + 1) * u;
+    const hunX = tw * (1 - this.hu), injX = Math.min(hunX, tw * (1 - this.hu - this.inj));
+    const sW = Math.min(this.s * tw, injX), gW = Math.min(this.ghost * tw, injX);
+    g.save();
+    const trough = new Path2D(); trough.roundRect(tx, ty, tw, th, th * 0.45);
+    g.clip(trough);
+    // the ghost of a drain: pale hatching draining after it
+    if (gW > sW + 0.5) {
+      g.save(); g.beginPath(); g.rect(tx + sW, ty, gW - sW, th); g.clip();
+      g.strokeStyle = this.ghostT > 0 ? 'rgba(255,236,200,.7)' : 'rgba(255,236,200,.42)'; g.lineWidth = Math.max(1, u * 0.45);
+      for (let x = tx + sW - th; x < tx + gW + th; x += u * 1.4) { g.beginPath(); g.moveTo(x, ty + th); g.lineTo(x + th, ty); g.stroke(); }
+      g.restore();
     }
-    // injury: the bandage wound round the stave (over its rails too), its frayed front, the blood
-    if (injX < hunX) {
-      const S = GEO.stave;
-      for (let r = 0; r < BANDAGE.length; r++) {
-        const row = (S.y + r) * W;
-        for (let i = injX; i < hunX; i++) {
-          let ch = BANDAGE[r][(x0 + i) % 5];
-          if (i === injX && r > 0 && r < 11) ch = r % 4 === 2 ? 'o' : 'K';
-          if (i === hunX - 1 && this.hu > 0.004) ch = 'K';
-          buf[row + x0 + i] = this.flashI > 0.5 && ch !== 'K' ? T.n : T[ch];
-        }
-      }
-      const blot = BLOOD[this.inj < 0.06 ? 0 : this.inj < 0.14 ? 1 : 2], bw = blot[0].length;
-      if (hunX - injX >= bw + 2) {
-        const bx = x0 + Math.round((injX + hunX - bw) / 2), by = y0 + Math.round((CH - blot.length) / 2);
-        blot.forEach((rw, j) => { for (let i = 0; i < bw; i++) if (rw[i] !== '.') buf[(by + j) * W + bx + i] = T[rw[i]]; });
-      }
+    // the amber (ember-red when low), lit from above, a sloshing front, a lit dash drifting along
+    if (sW > 0.5) {
+      const lg = g.createLinearGradient(0, ty, 0, ty + th);
+      const A = low ? (up ? ['#ffb48a', '#f0602c', '#8a2010'] : ['#ff9a72', '#d4481e', '#6e160c']) : (up ? ['#fff0b0', '#ffc040', '#b86a10'] : ['#ffe08c', '#f2a42c', '#a05a0c']);
+      lg.addColorStop(0, A[0]); lg.addColorStop(0.42, A[1]); lg.addColorStop(1, A[2]);
+      g.fillStyle = lg;
+      const wob = (this.slosh > 0.25 || this.sv > 0.02 ? 1.4 : 0.5) * u;
+      const fx = tx + sW;
+      g.beginPath(); g.moveTo(tx - 2, ty - 2); g.lineTo(fx + Math.sin(t * 9) * wob * 0.4, ty - 2);
+      g.quadraticCurveTo(fx + wob * Math.sin(t * 7 + 1), ty + th / 2, fx - Math.sin(t * 9) * wob * 0.4, ty + th + 2);
+      g.lineTo(tx - 2, ty + th + 2); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,250,225,.55)';
+      g.fillRect(tx + u * 0.6, ty + th * 0.16, Math.max(0, sW - u * 1.6), Math.max(1, th * 0.14));
+      const d = ((t * 22 * u) % (tw + 12 * u)) - 6 * u;
+      if (d < sW - 2 * u) { g.fillStyle = 'rgba(255,255,240,.75)'; g.fillRect(tx + Math.max(0, d), ty + th * 0.16, Math.min(5 * u, sW - d), Math.max(1, th * 0.14)); }
+      g.fillStyle = 'rgba(90,30,6,.35)'; g.fillRect(tx, ty + th * 0.78, sW, th * 0.22);
+    }
+    // hunger: a biscuit from the right end, docked with holes, a bite out of its front
+    if (this.hu > 0.004) {
+      const bx = tx + hunX;
+      const bg = g.createLinearGradient(0, ty, 0, ty + th);
+      bg.addColorStop(0, this.flashH > 0.3 ? '#fff0c0' : '#f0c47a'); bg.addColorStop(1, '#a86c2c');
+      g.fillStyle = bg; g.fillRect(bx, ty, tw - hunX + 2, th);
+      g.fillStyle = 'rgba(110,60,20,.55)';
+      for (let x = bx + u * 2.2; x < tx + tw; x += u * 3) for (const yy of [0.33, 0.7]) { g.beginPath(); g.arc(x + (yy > 0.5 ? u * 1.4 : 0), ty + th * yy, u * 0.38, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#24142a';
+      for (const [yy, r] of [[0.25, 0.9], [0.62, 1.2], [0.95, 0.8]]) { g.beginPath(); g.arc(bx, ty + th * yy, r * u, 0, Math.PI * 2); g.fill(); }
+    }
+    g.restore();
+    // injury: a linen bandage wound round the stave, blood soaking through
+    if (injX < hunX - 0.5) {
+      const S = GEO.stave, by = S.y * u - u * 0.5, bh = 13 * u, x0 = tx + injX, x1 = tx + hunX;
+      const band = new Path2D(); band.rect(x0, by, x1 - x0, bh);
+      g.save(); g.clip(band);
+      g.fillStyle = this.flashI > 0.5 ? '#fff6e6' : '#efe2c8'; g.fillRect(x0, by, x1 - x0, bh);
+      g.strokeStyle = 'rgba(140,110,80,.6)'; g.lineWidth = Math.max(1, u * 0.35);
+      for (let x = x0 - bh; x < x1 + bh; x += u * 2.4) { g.beginPath(); g.moveTo(x, by + bh); g.lineTo(x + bh * 0.5, by); g.stroke(); }
+      const bw = Math.min(x1 - x0, (this.inj < 0.06 ? 5 : this.inj < 0.14 ? 8 : 12) * u);
+      const rg = g.createRadialGradient((x0 + x1) / 2, by + bh / 2, 0, (x0 + x1) / 2, by + bh / 2, bw * 0.6);
+      rg.addColorStop(0, 'rgba(150,20,24,.85)'); rg.addColorStop(0.7, 'rgba(170,30,30,.45)'); rg.addColorStop(1, 'rgba(170,30,30,0)');
+      g.fillStyle = rg; g.fillRect(x0, by, x1 - x0, bh);
+      g.restore();
+      g.strokeStyle = '#22142a'; g.lineWidth = Math.max(1, u * 0.4); g.strokeRect(x0, by, x1 - x0, bh);
     }
     this.drawFace();
     // the tummy rumbling: two cut marks shaking beside the medallion
     if (this.face.rumble > 0.1) {
-      const jit = Math.round(Math.sin(t * 40) * this.face.rumble);
-      for (const mx of [30, 33]) RUMBLE.forEach((rw, j) => { for (let i = 0; i < 2; i++) if (rw[i] === 'e') buf[(GEO.stave.y - 6 + j) * W + mx + i + jit] = T.e; });
+      const jit = Math.sin(t * 40) * this.face.rumble * u;
+      g.strokeStyle = '#fff0d2'; g.lineWidth = Math.max(1, u * 0.45);
+      for (const mx of [30.5, 33.5]) { g.beginPath(); g.moveTo(mx * u + jit, (GEO.stave.y - 6) * u); g.lineTo(mx * u + jit + u, (GEO.stave.y - 3) * u); g.stroke(); }
     }
-    // crumbs and drops: single pixels, falling
+    // crumbs and drops, falling
     const dtp = Math.min(fdt, 1 / 20);
     for (let n = this.parts.length - 1; n >= 0; n--) {
       const p = this.parts[n];
       p.t = (p.t || 0) + dtp;
       if (p.t > p.life) { this.parts.splice(n, 1); continue; }
       p.vy += 60 * dtp; p.x += p.vx * dtp; p.y += p.vy * dtp;
-      const fx = clamp(p.x | 0, 0, W - 1), fy = clamp(p.y | 0, 0, L.H - 1);
-      buf[fy * W + fx] = p.k === 'crumb' ? ((fx & 1) ? T.g : T.f) : T.x;
+      g.fillStyle = p.k === 'crumb' ? '#e0a860' : '#9ad0f0';
+      g.beginPath(); g.arc(p.x * u, p.y * u, u * 0.55, 0, Math.PI * 2); g.fill();
     }
-    this.ctx.putImageData(this.img, 0, 0);
   }
 
-  /** The face in its medallion: its shadow dims the lamplit patch, then the picture, then the rim over it. */
+  /** The face in its medallion: its shadow in the recess, the head (it may peek over the rim), the rim's lower half over it. */
   drawFace() {
-    const L = this.L, W = L.W, H = L.H, buf = this.buf, f = this.face, pic = f.pic;
+    const hi = this.hi, g = this.ctx, f = this.face, pic = f.pic, u = hi.u;
     if (pic) {
-      const ox = GEO.face.x + f.bob.x, oy = GEO.face.y + f.bob.y, pw = pic.w, ph = pic.h, dim = pk(0x2e1b33), lit = pk(0x4a2b4a);
-      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
-        if (pic.a[y * pw + x] < 255) continue;
-        const fx = ox + x + 1, fy = oy + y + 1, i = fy * W + fx;
-        if (fx >= 0 && fy >= 0 && fx < W && fy < H && L.rec[i] && buf[i] === lit) buf[i] = dim;
+      const fc = hi.faceCv;
+      if (fc.width !== pic.w || fc.height !== pic.h) { fc.width = pic.w; fc.height = pic.h; }
+      if (hi.ver !== f.version || hi.picRef !== pic) {
+        hi.ver = f.version; hi.picRef = pic;
+        fc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.u.buffer.slice(0)), pic.w, pic.h), 0, 0);
       }
-      for (let y = 0; y < ph; y++) {
-        const fy = oy + y;
-        if (fy < 0 || fy >= H) continue;
-        for (let x = 0; x < pw; x++) {
-          const fx = ox + x, i = fy * W + fx;
-          if (fx < 0 || fx >= W || !pic.a[y * pw + x] || !L.clip[i]) continue;
-          buf[i] = pic.u[y * pw + x];
-        }
-      }
+      const k = (GEO.face.w * u) / pic.w;
+      const ox = GEO.face.x * u + f.bob.x * k, oy = GEO.face.y * u + f.bob.y * k, w = pic.w * k, h = pic.h * k;
+      const { cx, cy } = GEO.med;
+      g.save();
+      const clip = new Path2D(); clip.arc(cx * u, cy * u, 11.3 * u, 0, Math.PI * 2); clip.rect(0, 0, 30 * u, cy * u);
+      g.clip(clip);
+      g.filter = 'brightness(0) opacity(.45)'; g.drawImage(fc, ox + u * 0.8, oy + u * 0.9, w, h); g.filter = 'none';
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(fc, ox, oy, w, h);
+      g.restore();
     }
-    const fr = L.front;
-    for (let i = 0; i < fr.length; i++) if (fr[i]) buf[i] = fr[i];
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(hi.front, 0, 0);
+    g.setTransform(hi.dpr, 0, 0, hi.dpr, 0, 0);
   }
+}
+
+/** The stave and the medallion's back, painted hi-res (u: CSS px per art px). */
+function paintBack(L, u, dpr) {
+  const { cv, g } = surface(L.W * u, L.H * u, dpr);
+  const S = GEO.stave, c = GEO.ch, m = GEO.med;
+  const st = rr(19.5 * u, (S.y - 0.5) * u, 78 * u, 12.5 * u, 4 * u, 0.4, 31);
+  plate(g, st, WOOD, { x: 19.5 * u, y: (S.y - 0.5) * u, w: 78 * u, h: 12.5 * u }, 32, { bevel: 1.6, vert: false });
+  const tr = new Path2D(); tr.roundRect(c.x0 * u - 2, c.y0 * u - 2, (c.x1 - c.x0 + 1) * u + 4, (c.y1 - c.y0 + 1) * u + 4, (c.y1 - c.y0 + 2) * u * 0.45);
+  well(g, tr, { x: c.x0 * u, y: c.y0 * u, w: (c.x1 - c.x0 + 1) * u, h: (c.y1 - c.y0 + 1) * u }, 33);
+  for (const x of [26, 93]) {
+    const p = rr((x - 2) * u, (S.y - 1.2) * u, 4 * u, 14.4 * u, 1.2 * u, 0.2, x);
+    plate(g, p, IRON, { x: (x - 2) * u, y: (S.y - 1.2) * u, w: 4 * u, h: 14.4 * u }, x + 1, { bevel: 1, sx: 0.8, sy: 1.4, blur: 1, ow: 1.3 });
+    rivet(g, x * u, (S.y + 6) * u, 0.9 * u, { iron: true });
+  }
+  const disc = new Path2D(); disc.arc(m.cx * u, m.cy * u, 14.3 * u, 0, Math.PI * 2);
+  plate(g, disc, IRON, { x: (m.cx - 14.3) * u, y: (m.cy - 14.3) * u, w: 28.6 * u, h: 28.6 * u }, 35, { bevel: 1.6, sy: 2.6, blur: 2.4 });
+  const rec = new Path2D(); rec.arc(m.cx * u, m.cy * u, 11.3 * u, 0, Math.PI * 2);
+  well(g, rec, { x: (m.cx - 11.3) * u, y: (m.cy - 11.3) * u, w: 22.6 * u, h: 22.6 * u }, 36, { lt: '#5a3658', mid: '#3a2240', dk: '#22142a', rim: 3 });
+  g.save(); g.clip(rec);
+  const rg = g.createRadialGradient((m.cx - 3) * u, (m.cy - 4) * u, u, m.cx * u, m.cy * u, 12 * u);
+  rg.addColorStop(0, 'rgba(255,190,110,.32)'); rg.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 30 * u, 34 * u);
+  g.restore();
+  return cv;
+}
+/** The medallion's rim over the face's lower half (the head may peek out over the top). */
+function paintFront(L, u, dpr) {
+  const { cv, g } = surface(L.W * u, L.H * u, dpr);
+  const m = GEO.med;
+  const ring = new Path2D(); ring.arc(m.cx * u, m.cy * u, 14.3 * u, 0, Math.PI * 2); ring.arc(m.cx * u, m.cy * u, 11.3 * u, 0, Math.PI * 2, true);
+  g.save();
+  const half = new Path2D(); half.rect(0, (m.cy - 2) * u, 30 * u, 20 * u);
+  g.clip(half);
+  fill(g, ring, IRON, { x: (m.cx - 14.3) * u, y: (m.cy - 14.3) * u, w: 28.6 * u, h: 28.6 * u }, 37);
+  bevel(g, ring, 1.5);
+  outline(g, ring, 1.5);
+  g.restore();
+  for (const a of [0.5, 1.57, 2.64]) rivet(g, (m.cx + Math.cos(a) * 12.8) * u, (m.cy + Math.sin(a) * 12.8) * u, 1.1 * u, { iron: true });
+  return cv;
 }
 
 /** The vignette's hatch tiles (sparse, then dense), drawn by hand. */

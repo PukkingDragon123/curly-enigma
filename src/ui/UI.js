@@ -417,7 +417,7 @@ export class UI {
     // a voxel word in the world by it (only where there is a 3D view), for real finds only (a learned
     // mechanic's card says so already) and at most one at a time: a burst of finds gets one NEW!
     const now = performance.now();
-    const wantNew = cat !== 'mechanic' && now - (this._newAt || -1e9) > 4000;
+    const wantNew = false && cat !== 'mechanic' && now - (this._newAt || -1e9) > 4000; // (wave 22: the card says NEW already)
     if (wantNew) this._newAt = now;
     if (wantNew) setTimeout(() => {
       if (!card.isConnected || this.panelStack.length) return;

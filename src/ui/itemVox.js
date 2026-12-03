@@ -52,9 +52,11 @@ IR.onIcon((key, url) => {
 });
 
 // ------------------------------------------------------------------ alive: hover turn, lift bounce, drop squash
-// One live render at a time: the model re-rendered a few frames (yaw, pitch, squash over t in 0..1).
+// One live render at a time: the model re-rendered on the shared renderer (yaw, pitch, squash over
+// t in 0..1) into a canvas laid over the <img> (no re-encoding). Hover: a slow turn for as long as
+// the pointer stays.
 const LIVE = {
-  hover: { dur: 0.9, f: (t) => [0.35 * Math.sin(t * Math.PI * 2) * (1 - t * 0.4), 0.07 * Math.sin(t * Math.PI * 4), 0] },
+  hover: { dur: Infinity, f: (t, s) => [0.5 * Math.sin(s * 1.5), 0.06 * Math.sin(s * 2.3), 0] },
   lift: { dur: 0.34, f: (t) => [0.12 * Math.sin(t * Math.PI), 0, t < 0.35 ? -0.7 * Math.sin((t / 0.35) * Math.PI) : 0.35 * Math.sin(((t - 0.35) / 0.65) * Math.PI) * (1 - t)] },
   squash: { dur: 0.36, f: (t) => [0, 0, t < 0.3 ? 0.85 * Math.sin((t / 0.3) * Math.PI / 2) : 0.85 * Math.cos(((t - 0.3) / 0.7) * Math.PI * 1.5) * (1 - t) ** 1.2] },
 };
@@ -62,7 +64,7 @@ let live = null;
 function stopLive() {
   if (!live) return;
   cancelAnimationFrame(live.raf);
-  live.img.src = live.base;
+  live.cv.remove();
   live.img.classList.remove('vox-live');
   live = null;
 }
@@ -70,21 +72,30 @@ function startLive(img, key, kind = 'hover', host = null) {
   if (!img || !key || !IR.hasIcon(key)) return;
   if (live && live.img === img && live.kind === kind) return;
   stopLive();
-  const base = img.src;
-  if (IR.keyOfURL(base) !== key) return; // (a frame of something else is showing)
+  if (IR.keyOfURL(img.src) !== key) return; // (a frame of something else is showing)
   const L = LIVE[kind];
-  live = { img, key, kind, host, base, t0: performance.now(), last: 0, raf: 0 };
+  const cv = document.createElement('canvas');
+  cv.className = 'vox-live-cv';
+  document.body.append(cv);
+  live = { img, key, kind, host, cv, t0: performance.now(), last: 0, raf: 0 };
   img.classList.add('vox-live');
   const tick = (now) => {
     if (!live || live.img !== img) return;
-    const t = (now - live.t0) / 1000 / L.dur;
+    const s = (now - live.t0) / 1000, t = s / L.dur;
     if (t >= 1 || !img.isConnected) { stopLive(); return; }
-    if (now - live.last > 40) {
+    if (now - live.last > 33) {
       live.last = now;
-      const [y, p, sq] = L.f(t);
-      const cv = IR.renderFrame(key, y, p, sq);
-      if (!cv) { stopLive(); return; }
-      img.src = cv.toDataURL();
+      const r = img.getBoundingClientRect();
+      if (!r.width) { stopLive(); return; }
+      const [y, p, sq] = L.f(Math.min(1, t), s);
+      const fr = IR.renderFrame(key, y, p, sq);
+      if (!fr) { stopLive(); return; }
+      if (cv.width !== fr.width) { cv.width = fr.width; cv.height = fr.height; }
+      const x = cv.getContext('2d');
+      x.clearRect(0, 0, cv.width, cv.height);
+      x.drawImage(fr, 0, 0);
+      const z = getComputedStyle(img.closest('.panel, .overlay, #ui') || document.body).zIndex;
+      cv.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${Math.max(9000, +z || 0)}`;
     }
     live.raf = requestAnimationFrame(tick);
   };
@@ -105,6 +116,12 @@ if (typeof document !== 'undefined') {
     const img = imgIn(host), key = keyOfImg(img);
     if (key && !(live && live.img === img)) startLive(img, key, 'hover', host);
   }, true);
+  document.addEventListener('pointerout', (e) => {
+    if (live?.kind !== 'hover' || !live.host) return;
+    const to = e.relatedTarget;
+    if (!to || !(to === live.host || live.host.contains(to))) stopLive();
+  }, true);
+  window.addEventListener('blur', () => { if (live?.kind === 'hover') stopLive(); });
   // the backpack's drag & drop (ui/invGrid.js): the ghost in the paw bounces up, a slot it lands in squashes
   document.addEventListener('animationstart', (e) => {
     const n = e.target;
@@ -169,8 +186,8 @@ export const itemVox = {
     if (this._warm) return;
     this._warm = true;
     // what the mole carries first (the belt, the pack), then everything, at idle
+    // (wave 22: hi-res renders on the shared renderer: the rest render as they're first shown)
     try { IR.prewarm((game?.state?.inventory?.() || []).map((s) => s.id).filter(Boolean), true); } catch { /* fine */ }
-    IR.prewarm();
   },
   ready() { return true; },
   wkey,
@@ -205,6 +222,6 @@ export const itemVox = {
   icons: IR,
   url(id) { return isKey(id) ? flatOf(id) : null; },
   spin() { return null; },
-  stats() { return { mode: 'render24', ...IR.stats() }; },
+  stats() { return { mode: 'render3d', ...IR.stats() }; },
   _build: extrude,
 };

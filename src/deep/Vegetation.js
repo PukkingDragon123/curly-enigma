@@ -442,7 +442,8 @@ export class Vegetation {
     const x = (vx + 0.5) / VOX, y = vy / VOX, z = (vz + 0.5) / VOX;
     let dens = fert * this.patch(x, y, z, F.bio === 1 || F.bio === 3 ? 0.25 : 0) * this.trodden(c, x, y, z);
     if (h >= F.f * dens) return;
-    dens *= this.lushAt(F, x, y, z, this.lowRoof(c, lx, ly, lz));
+    // (wave 22: "rooms read clearly": the floors grow a good deal thinner, the lush pockets too)
+    dens *= this.lushAt(F, x, y, z, this.lowRoof(c, lx, ly, lz)) * 0.55;
     if (h >= F.f * dens) return;
     if (!c.fresh(lx, ly, lz) || !c.fresh(lx, ly - 1, lz)) return;
     // kinds come in little clumps: most picks share a hash over a 0.75 m cell
