@@ -1,0 +1,117 @@
+/* ---------- Forgeplate kit (src/ui/kit/kit.js). One art pixel = --ap (half of --px: 2 screen px at
+   1080p). Frames are nine-slice pixel maps (border-image, repeat, pixelated). Text is Tiny5 on its
+   8 px grid (--g) or Jersey 15 on its 27 px grid (--gj), never in between. ---------- */
+:root {
+  --ap: calc(var(--px) / 2);
+  --k-fs-s: calc(var(--g) * 2);   /* 16 px: labels, counts (one font px = one art px) */
+  --k-fs: calc(var(--g) * 3);     /* 24 px: readouts */
+  --k-fs-l: calc(var(--g) * 4);   /* 32 px: big numbers */
+  --k-fs-h: calc(var(--gj) * 2);  /* 54 px: titles (Jersey 15) */
+  --k-ol: 0 var(--ap) 0 var(--k-ink, #1e1424), var(--ap) 0 0 var(--k-ink, #1e1424), calc(var(--ap) * -1) 0 0 var(--k-ink, #1e1424), 0 calc(var(--ap) * -1) 0 var(--k-ink, #1e1424), var(--ap) var(--ap) 0 var(--k-ink, #1e1424);
+  --k-shadow: drop-shadow(0 var(--ap) 0 rgba(30, 20, 36, .55));
+  --k-snap: cubic-bezier(.2, 1.5, .4, 1);
+}
+.k-plate, .k-chip, .k-slot, .k-btn, .k-tab, .k-tip, .k-badge, .k-key, .k-bar-in, .k-rule, .k-icon, .k-scroll { image-rendering: pixelated; }
+
+/* frames */
+.k-plate { border: calc(var(--ap) * 8) solid transparent; border-image: var(--k-f-plate) 8 fill / calc(var(--ap) * 8) repeat; color: var(--k-cream); }
+.k-chip { border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-chip) 4 fill / calc(var(--ap) * 4) repeat; color: var(--k-cream); }
+.k-chip.hot { border-image-source: var(--k-f-chip-hot); }
+.k-tip {
+  border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-tip) 4 fill / calc(var(--ap) * 4) repeat;
+  padding: 0 calc(var(--ap) * 2); color: var(--k-cream); font: var(--k-fs-s)/1.25 var(--font); max-width: calc(var(--ap) * 160);
+}
+.k-tip b { color: var(--k-w); font-weight: 400; }
+.k-tip small { color: var(--k-sand); font-size: var(--k-fs-s); }
+
+/* text */
+.k-t { font: var(--k-fs-s)/1 var(--font); color: var(--k-cream); text-shadow: var(--k-ol); }
+.k-n { font: var(--k-fs)/1 var(--font); color: var(--k-cream); text-shadow: var(--k-ol); letter-spacing: 0; }
+.k-h { font: var(--k-fs-h)/1 var(--font-display); color: var(--k-cream); text-shadow: var(--k-ol); }
+.k-gold { color: var(--k-w); }
+.k-hot { color: var(--k-h); }
+
+/* glyphs: whole art pixels */
+.k-icon { display: block; width: calc(var(--ap) * var(--w)); height: calc(var(--ap) * var(--h)); }
+
+/* buttons: idle → hover (a step brighter) → press (the face sinks two art px) → disabled (dull) */
+.k-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--ap) * 3);
+  min-height: calc(var(--ap) * 15); padding: 0 calc(var(--ap) * 2); margin: 0; cursor: pointer;
+  border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-btn) 4 fill / calc(var(--ap) * 4) repeat; background: none;
+  font: var(--k-fs-s)/1 var(--font); color: var(--k-cream); text-shadow: var(--k-ol);
+  transition: translate .08s; outline: none;
+}
+.k-btn > * { position: relative; top: calc(var(--ap) * -1); }
+.k-btn:hover, .k-btn:focus-visible { border-image-source: var(--k-f-btn-hover); }
+.k-btn:active, .k-btn.down { border-image-source: var(--k-f-btn-down); }
+.k-btn:active > *, .k-btn.down > * { top: var(--ap); }
+.k-btn:disabled, .k-btn.off { border-image-source: var(--k-f-btn-off); color: var(--k-3); cursor: default; }
+.k-btn:disabled > img, .k-btn.off > img { filter: grayscale(1) brightness(.7); }
+.k-btn-hot { border-image-source: var(--k-f-btn-hot); color: var(--k-cream); }
+.k-btn-hot:hover, .k-btn-hot:focus-visible { border-image-source: var(--k-f-btn-hot); filter: brightness(1.08); }
+.k-btn-hot:active { border-image-source: var(--k-f-btn-hot-down); }
+
+/* slots: an item sits on the socket's floor; the picked one's rim is ember and it stands up */
+.k-slot {
+  position: relative; display: grid; place-items: center; box-sizing: border-box;
+  width: calc(var(--ap) * var(--slot, 40)); height: calc(var(--ap) * var(--slot, 40));
+  border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-slot) 4 fill / calc(var(--ap) * 4) repeat;
+  transition: translate .14s var(--k-snap);
+}
+.k-slot.hot { border-image-source: var(--k-f-slot-hot); translate: 0 calc(var(--ap) * -2); }
+.k-slot > img { image-rendering: pixelated; pointer-events: none; }
+.k-slot-k { position: absolute; left: 0; top: calc(var(--ap) * -1); font: var(--k-fs-s)/1 var(--font); font-style: normal; color: var(--k-4); text-shadow: var(--k-ol); }
+.k-slot.hot .k-slot-k { color: var(--k-i); }
+.k-slot > .k-badge { position: absolute; right: calc(var(--ap) * -3); bottom: calc(var(--ap) * -3); }
+
+/* count tag: a brass-rimmed iron tab with the number in cream */
+.k-badge {
+  display: inline-block; min-width: calc(var(--ap) * 4); padding: 0 calc(var(--ap) * 1);
+  border: calc(var(--ap) * 3) solid transparent; border-image: var(--k-f-badge) 3 fill / calc(var(--ap) * 3) repeat;
+  font: var(--k-fs-s)/calc(var(--ap) * 6) var(--font); color: var(--k-cream); text-align: center; text-shadow: 0 var(--ap) 0 var(--k-ink);
+}
+
+/* keycaps: bone keys with ink letters (every kbd in the game wears one) */
+.k-key, kbd.k-key {
+  display: inline-block; box-sizing: border-box; min-width: calc(var(--ap) * 12); height: calc(var(--ap) * 13); padding: 0 calc(var(--ap) * 1) !important;
+  border: calc(var(--ap) * 2) solid transparent !important; border-width: calc(var(--ap) * 2) calc(var(--ap) * 2) calc(var(--ap) * 3) !important;
+  border-image: var(--k-f-key) 2 2 3 2 fill / calc(var(--ap) * 2) calc(var(--ap) * 2) calc(var(--ap) * 3) repeat !important;
+  background: none !important; box-shadow: none !important; border-radius: 0 !important;
+  font: var(--k-fs-s)/calc(var(--ap) * 8) var(--font) !important; color: var(--k-ink) !important; text-shadow: none !important; text-align: center; vertical-align: middle;
+}
+.k-key-s { transform: scale(1); }
+.k-prompt { display: inline-flex; align-items: center; gap: calc(var(--ap) * 3); }
+.k-prompt-t { font: var(--k-fs)/1 var(--font); color: var(--k-cream); text-shadow: var(--k-ol); }
+
+/* bars: a groove cut in iron, the fill tiled in whole art px */
+.k-bar { position: relative; height: calc(var(--ap) * 14); }
+.k-bar-in { position: absolute; inset: 0; border: calc(var(--ap) * 3) solid transparent; border-image: var(--k-f-trough) 3 fill / calc(var(--ap) * 3) repeat; }
+.k-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; display: block; background: var(--k-fill-stam) 0 0 / calc(var(--ap) * 8) calc(var(--ap) * 8) repeat-x; image-rendering: pixelated; transition: width .18s var(--k-snap); }
+.k-fill-low { background-image: var(--k-fill-low); }
+.k-fill-hunger { background-image: var(--k-fill-hunger); }
+.k-fill-injury { background-image: var(--k-fill-injury); }
+.k-fill-ghost { background-image: var(--k-fill-ghost); }
+
+/* tabs: dull iron, the open one stands up with an ember lip */
+.k-tabs { display: flex; gap: calc(var(--ap) * 2); align-items: flex-end; }
+.k-tab {
+  border: calc(var(--ap) * 4) solid transparent; border-bottom: 0; border-image: var(--k-f-tab) 4 4 0 4 fill / calc(var(--ap) * 4) calc(var(--ap) * 4) 0 repeat;
+  background: none; padding: calc(var(--ap) * 1) calc(var(--ap) * 3) calc(var(--ap) * 2); font: var(--k-fs-s)/1 var(--font); color: var(--k-3); text-shadow: var(--k-ol); cursor: pointer;
+  transition: translate .12s var(--k-snap);
+}
+.k-tab:hover { color: var(--k-cream); translate: 0 calc(var(--ap) * -1); }
+.k-tab.on { border-image-source: var(--k-f-tab-on); color: var(--k-cream); padding-bottom: calc(var(--ap) * 4); }
+
+/* the divider: a twisted forged rod between two brass bolts */
+.k-rule { display: block; height: calc(var(--ap) * 6); border: 0 solid transparent; border-width: 0 calc(var(--ap) * 5); border-image: var(--k-f-rule) 0 5 fill / 0 calc(var(--ap) * 5) repeat; }
+
+/* the scrollbar: an iron groove and a ridged slider */
+.k-scroll { overflow-y: auto; scrollbar-width: auto; scrollbar-color: auto; }
+.k-scroll::-webkit-scrollbar { width: calc(var(--ap) * 8); }
+.k-scroll::-webkit-scrollbar-track { border: calc(var(--ap) * 3) solid transparent; border-image: var(--k-f-track) 3 fill / calc(var(--ap) * 3) repeat; }
+.k-scroll::-webkit-scrollbar-thumb { border: calc(var(--ap) * 3) solid transparent; border-image: var(--k-f-thumb) 3 fill / calc(var(--ap) * 3) repeat; min-height: calc(var(--ap) * 12); }
+
+/* ember sparks (motion.sparks): tiny voxel squares */
+.k-spark { position: fixed; z-index: 9999; width: calc(var(--ap) * 2); height: calc(var(--ap) * 2); background: var(--k-h); box-shadow: 0 0 0 var(--ap) var(--k-f); pointer-events: none; }
+.k-chip.brass { border-image-source: var(--k-f-chip-brass); }

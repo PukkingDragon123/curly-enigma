@@ -1,4 +1,5 @@
-// The quest poster's pieces (src/ui/Tracker.js), all drawn by hand as pixel maps: a torn handbill
+// The quest poster's pieces (wave 22: the HUD's tracker is a kit card now and uses only posterLook,
+// brief, shortGold and PSFX; the poster art below is left for the quest book: agent B), all drawn by hand as pixel maps: a torn handbill
 // with a woodcut of the quest's goal (src/ui/posterPics.js), the cork patch and the forged nail it
 // hangs on, the scroll under it (turned rods, a parchment strip, twine), progress pips, the ink
 // tick, the scrap a poster leaves on the nail when it's torn off, the direction arrow. Code only
@@ -8,8 +9,6 @@ import { Px, art } from './uiArt.js';
 import { PICS, PIC_INK } from './posterPics.js';
 import { ITEMS } from '../data/items.js';
 import { nearest } from './palette.js';
-import { cached } from './hudPaint.js';
-import { poster as paintPoster } from './hudPieces.js';
 
 export const INK = 0x1e1424; // plum-black, never pure black
 const RIM = 0x4a2420;
@@ -99,13 +98,6 @@ export function posterArt(id, look, k) {
   }, { res: 1 });
 }
 export const posterRows = (k) => TOP.length + k * MID_H + BOT.length;
-/** (wave 22) The same poster painted hi-res (hudPieces.poster): torn paper, the woodcut printed in. */
-export function posterHi(id, look, k) {
-  const u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4;
-  return cached(`qpHi:${id}:${k}:${u}:${window.devicePixelRatio || 1}`, () => paintPoster(POSTER_W, posterRows(k), u, look,
-    { rows: PICS[look.motif].rows, pal: { ...PIC_INK, a: look.acc[0], A: look.acc[1] } }, [PIC_X, PIC_Y], (id || '').length * 7 + k));
-}
-
 /** The bit of a torn-off poster left on the nail (its own paper). */
 const SCRAP = [
   ' hhh hhhh ',

@@ -817,26 +817,4 @@ html.is-touch .bp-hot .inv-slot .k { display: none; }
 .inv-tip .inv-tip-pic { grid-row: 1 / span 3; width: var(--tip-item); height: var(--tip-item); image-rendering: pixelated; margin: calc(var(--px) * -2) 0 calc(var(--px) * -2) calc(var(--px) * -2); }
 .bp-swap-row img { image-rendering: pixelated; }
 
-/* ---------- the HUD belt: bigger loops, deep like the pockets ---------- */
-#ui .belt .belt-strap { height: calc(var(--belt-loop) + var(--px) * 6); }
-#ui .belt .loop { max-width: calc(var(--belt-loop) + var(--px) * 4); }
-#ui .belt .loop-face {
-  position: relative; width: var(--belt-loop); height: var(--belt-loop); border-width: calc(var(--px) * 6);
-  border-image: var(--pk-loopWell) 6 fill / calc(var(--px) * 6) repeat; image-rendering: pixelated;
-}
-#ui .belt .loop.sel .loop-face { border-image-source: var(--pk-loopWellOn); filter: none; }
-#ui .belt .loop-face img {
-  position: absolute; left: 50%; top: 50%; width: var(--belt-item); height: var(--belt-item); margin: calc(var(--belt-item) / -2) 0 0 calc(var(--belt-item) / -2);
-  image-rendering: pixelated; z-index: 1;
-}
-#ui .belt .loop-face > .lip {
-  position: absolute; z-index: 2; left: calc(var(--px) * -6); right: calc(var(--px) * -6); bottom: calc(var(--px) * -6); height: 0; pointer-events: none;
-  border-style: solid; border-width: 0 calc(var(--px) * 6) calc(var(--px) * 3); border-image: var(--pk-loopWell) 0 6 3 6 / 0 calc(var(--px) * 6) calc(var(--px) * 3) repeat; image-rendering: pixelated;
-}
-#ui .belt .loop.sel .loop-face > .lip { border-image-source: var(--pk-loopWellOn); }
-#ui .belt .loop.empty .loop-face > .lip { display: none; }
-#ui .belt .loop .k { z-index: 3; font-size: 16px; left: calc(var(--px) * 1); top: calc(var(--px) * 0); }
-#ui .belt .loop .n { right: calc(var(--px) * -2); bottom: calc(var(--px) * -1); }
-#ui .belt .loop.sel .loop-face::before { inset: calc(var(--px) * -6); }
-#ui .belt .loop .gauge { z-index: 3; }
-.belt-bounce { width: var(--belt-item); height: var(--belt-item); margin-left: calc(var(--belt-item) / -2); }
+/* (wave 22: the HUD hotbar is the Forgeplate kit now: src/ui/kit/hud.css) */

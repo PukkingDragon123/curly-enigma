@@ -15,6 +15,7 @@ import { el } from '../core/util.js';
 import { resolveTarget, bearing } from '../core/questWhere.js';
 import { BART } from './bookArt.js';
 import { Px, art } from './uiArt.js';
+import { K } from './kit/kit.js';
 
 const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _w = new THREE.Vector3();
 const GAZE_T = 1.3;
@@ -117,7 +118,7 @@ export class QuestMarks {
     this.target = null;
     this.gaze = { key: null, t: 0 };
     // the waypoint and the gaze eye
-    this.wayIcon = el('img', { class: 'pix qm-way-ic', src: BART.pin('quest'), alt: '' });
+    this.wayIcon = el('img', { class: 'pix qm-way-ic', src: K.art('waypoint'), alt: '' }); // (wave 22: the kit's brass diamond, 15×15 art px)
     this.wayTxt = el('span', { class: 'qm-way-d' });
     this.wayArrow = el('i', { class: 'qm-way-arrow' });
     this.way = el('div', { class: 'qm-way', hidden: true, 'aria-hidden': 'true' }, [this.wayArrow, this.wayIcon, this.wayTxt]);
@@ -237,7 +238,7 @@ export class QuestMarks {
     const behind = p.z > 1 || p.z < -1;
     let x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
     if (behind) { x = W - x; y = H - y; }
-    const m = 56, onScreen = !behind && x > m && x < W - m && y > m && y < H - m;
+    const m = 84, onScreen = !behind && x > m && x < W - m && y > m && y < H - m;
     // somebody with a marker over their head close by: the marker says enough
     if (onScreen && t.npc && b.d3 < 16 && this.marks.get(t.npc)?.kind) { this.way.hidden = true; return; }
     let ang = null;

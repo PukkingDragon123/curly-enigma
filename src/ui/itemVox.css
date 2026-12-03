@@ -21,9 +21,8 @@ img.vox-live { image-rendering: pixelated; }
    on the face and spilling onto the loop's rim like the old 1.3× one, so the leather still shows */
 html .loop-face img { width: min(var(--item-px), 72px); height: min(var(--item-px), 72px); margin: calc((var(--icon-s) - min(var(--item-px), 72px)) / 2); }
 
-/* ---------- wave 22: items are crisp hi-res renders of their 3D models (iconRender.js, webp data
-   URLs, rendered bigger than shown): they scale smoothly, never pixelated. The live hover turn is a
-   canvas laid over the <img>. */
-html img[src^="data:image/webp"] { image-rendering: auto !important; }
+/* ---------- wave 22 (UI agent A): items are crisp flat-shaded voxel renders (iconRender.js, PNG,
+   rendered at the spot's own device size, aliased edges, palette-snapped, hard plum outline): shown
+   1:1 or at whole multiples, nearest-neighbour. The live hover turn is a canvas laid over the <img>. */
 img.vox-live { visibility: hidden; }
-canvas.vox-live-cv { position: fixed; pointer-events: none; image-rendering: auto; }
+canvas.vox-live-cv { position: fixed; pointer-events: none; image-rendering: pixelated; }

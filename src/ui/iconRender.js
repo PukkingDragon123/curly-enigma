@@ -1,30 +1,35 @@
-// Item pictures rendered from the item's real 3D model, crisp and high-res (wave 22, Direction v2:
-// "items everywhere are high-res and detailed 3D"; this replaces wave 20's 24 px palette-snapped
-// pixel icons).
+// Item pictures rendered from the item's real 3D model (wave 22, Direction v2: "items everywhere
+// are high-res and detailed 3D ... crisp nearest-neighbour, flat-shaded voxel faces, the plum
+// outline, no smooth reflections or gloss").
 //
 // The model the mole holds (src/ui/itemModels.js itemMesh: gathering plants, the clump's ore, the
 // kitchen's dishes, the paws' tools, blocks, furniture, forged weapons, the voxel builds of
 // itemBuild.js) is drawn by the game's ONE shared WebGLRenderer (window.__game.engine.renderer: no
-// second WebGL context) into a small multisampled render target, with real materials (vertex
-// colours, metal and gloss where it's metal or glass, glow where it glows, a room environment for
-// reflections) under the house lights: a warm key from the top left, a cool plum fill, a rim from
-// behind. Each still is read back once, given a soft plum outline and contact shadow, and kept in
-// an atlas (pages of CELL×CELL cells, CELL from the screen's item size × devicePixelRatio) plus a
-// data URL for <img> tags. Renders happen on demand within a per-frame budget (a flat icon stands
-// in and is swapped as soon as the render lands) and at idle for what's in the pack.
+// second WebGL context) into a small render target WITHOUT multisampling (hard, aliased voxel
+// edges), flat-shaded (Lambert, one tone per voxel face; no environment, no metalness, no gloss)
+// under the house lights: a warm key from the top left, a cool plum fill, a warm rim from behind.
+// Each still is read back once, snapped to the master palette (src/ui/palette.js), and given a hard
+// one-art-pixel outline (ink on the shadow side, plum on the lit side, woodcut style) plus one more
+// pixel of ink under the bottom/right. It is kept in an atlas (pages of CELL×CELL cells, CELL = the
+// screen's item size in device px, so slots show it 1:1) plus a PNG data URL for <img> tags.
+// iconSized(key, px) renders an exact-size copy for spots that show items smaller (the hotbar).
+// Renders happen on demand within a per-frame budget (a flat icon stands in and is swapped as soon
+// as the render lands) and at idle for what's in the pack.
 //
 //   iconURL(key) → data URL | null           key: item id or 'w.<type>.<metal>.<infusion>'
+//   iconSized(key, px) → data URL | null     the same rendered at exactly px × px (cached)
 //   iconCanvas(key, size = 24) → canvas      the still at `size` px (small boards paste these)
 //   renderFrame(key, yawOff, pitchOff, sq) → canvas   a live frame (hover turn), not cached
+//   renderObject(obj3d, px, {yaw, pitch}) → canvas    any voxel object (UI hero pieces, src/ui/kit/vox.js)
 //   keyOfURL(url) → key | null               which item a rendered icon URL shows
 //   prewarm(keys?, front?)                   queue keys for the idle builder
 //   atlas() → { pages, cells: Map(key → {page, x, y}), size }
 //   stats() → { cached, queued, ms, cell }
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { itemMesh } from './itemModels.js';
 import { ITEMS } from '../data/items.js';
 import { WEAPON_TYPES } from '../data/weapons.js';
+import { snapIndex, PALETTE, PAL } from './palette.js';
 
 export const ICON_PX = 24; // (the old grid; iconCanvas's default size for pixel boards)
 const PAGE = 2048;
@@ -38,28 +43,26 @@ function cellPx() {
     px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 4;
     dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   } catch { /* defaults */ }
-  // the largest item spot (24 × --px) at the device's pixels, 1.6× over for a clean downscale
-  CELL = Math.max(160, Math.min(320, Math.ceil((24 * px * dpr * 1.6) / 32) * 32));
+  // the largest item spot (24 × --px, 48 art px) at the device's pixels: shown 1:1, never resampled
+  CELL = Math.max(48, Math.min(192, Math.round(24 * px * dpr)));
   return CELL;
 }
 
 // ------------------------------------------------------------------ materials
-const SHINY_CAT = new Set(['gem', 'mineral', 'consumable', 'relic']);
 const METAL_CAT = new Set(['tool', 'ingot', 'equip', 'relic', 'weapon', 'gear', 'part']);
-function patch(mat, gloss) {
+/** Flat-shaded Lambert (one tone per voxel face), glow where it glows, display colours out. */
+function patch(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aMat;\nvarying vec2 vMat;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vMat;')
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${gloss ? '0.18' : '0.3'}, vMat.y);`)
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.82, vMat.y);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vMat.x * 1.35;')
-      // the target holds display colours (sRGB, 8 bit) so the read-back keeps the darks smooth
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vMat.x * 1.2;')
+      // the target holds display colours (sRGB, 8 bit) so the palette snap sees what the eye does
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor = sRGBTransferOETF(vec4(min(gl_FragColor.rgb, vec3(1.0)), gl_FragColor.a));');
   };
-  mat.customProgramCacheKey = () => 'iconMat' + (gloss ? 'G' : 'M');
+  mat.customProgramCacheKey = () => 'iconFlat';
   return mat;
 }
 
@@ -70,30 +73,20 @@ function gpu() {
   try { if (renderer.getContext().isContextLost()) return null; } catch { return null; }
   if (R && R.renderer === renderer) return R;
   const S = cellPx();
-  const rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, depthBuffer: true, stencilBuffer: false });
+  const rt = new THREE.WebGLRenderTarget(S, S, { samples: 0, depthBuffer: true, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const scene = new THREE.Scene();
-  const prev = saveState(renderer);
-  try {
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
-    scene.environmentIntensity = 0.32;
-  } catch (e) { console.warn('iconRender env', e); }
-  restoreState(renderer, prev);
   // the house lights: warm key top-left-front, cool plum fill bottom-right, a rim from behind
-  const key = new THREE.DirectionalLight(0xffe2b8, 1.9); key.position.set(-1.1, 1.6, 1.3);
+  const key = new THREE.DirectionalLight(0xffe2b8, 2.1); key.position.set(-1.1, 1.6, 1.3);
   const fill = new THREE.DirectionalLight(0x8a64b0, 0.9); fill.position.set(1.4, -0.6, 0.8);
-  const rim = new THREE.DirectionalLight(0xffd59a, 1.6); rim.position.set(0.6, 0.9, -1.6);
-  const amb = new THREE.HemisphereLight(0xfff0d8, 0x3a2440, 0.6);
+  const rim = new THREE.DirectionalLight(0xffd59a, 0.9); rim.position.set(0.6, 0.9, -1.6);
+  const amb = new THREE.HemisphereLight(0xfff0d8, 0x3a2440, 0.9);
   scene.add(key, fill, rim, amb);
   const cam = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, -10, 10);
   cam.position.set(0, 0, 5); cam.lookAt(0, 0, 0);
   const root = new THREE.Group(), pivot = new THREE.Group();
   root.add(pivot); scene.add(root);
-  const mats = {
-    matte: patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 }), false),
-    gloss: patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 }), true),
-  };
+  const flat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const mats = { matte: flat, gloss: flat };
   R = { renderer, scene, cam, rt, root, pivot, mats, buf: new Uint8Array(S * S * 4), S };
   return R;
 }
@@ -146,7 +139,7 @@ function meshOf(key) {
     geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
     geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 2));
     geo.setIndex(new THREE.BufferAttribute(I, 1));
-    m = { geo, P, pose: r.pose, real: r.real, gloss: SHINY_CAT.has(cat), fit: null, mesh: null };
+    m = { geo, P, pose: r.pose, real: r.real, gloss: false, fit: null, mesh: null };
   }
   meshes.set(key, m);
   if (meshes.size > 24) {
@@ -180,17 +173,31 @@ function fitOf(m) {
 // ------------------------------------------------------------------ one render
 const _prof = { n: 0, mesh: 0, gpu: 0, post: 0 };
 export { _prof };
-/** Draw the model into the target and read it back into `cv` (CELL×CELL, straight alpha). */
-function renderTo(m, yaw, pitch, sq, cv) {
+/** A render target and read-back buffer of S×S (one per size asked for). */
+function target(g, S) {
+  g.rts ||= new Map();
+  let t = g.rts.get(S);
+  if (!t) {
+    t = { rt: S === g.S ? g.rt : new THREE.WebGLRenderTarget(S, S, { samples: 0, depthBuffer: true, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), buf: S === g.S ? g.buf : new Uint8Array(S * S * 4) };
+    g.rts.set(S, t);
+  }
+  return t;
+}
+/** Draw the model into an S×S target and read it back into `cv` (straight alpha). */
+function renderTo(m, yaw, pitch, sq, cv, S0 = 0) {
   const g = gpu();
   if (!g) return false;
-  const { renderer, scene, cam, rt, root, pivot, mats, buf, S } = g;
-  const t0 = performance.now();
+  if (!m.mesh) m.mesh = new THREE.Mesh(m.geo, g.mats.matte);
   const fit = fitOf(m);
-  if (!m.mesh) m.mesh = new THREE.Mesh(m.geo, m.gloss ? mats.gloss : mats.matte);
-  pivot.clear();
-  pivot.add(m.mesh);
   m.mesh.position.set(0, -0.4, 0);
+  return shoot(g, m.mesh, fit, yaw, pitch, sq, cv, S0 || g.S);
+}
+function shoot(g, obj, fit, yaw, pitch, sq, cv, S) {
+  const { renderer, scene, cam, root, pivot } = g;
+  const { rt, buf } = target(g, S);
+  const t0 = performance.now();
+  pivot.clear();
+  pivot.add(obj);
   root.rotation.set(pitch, -yaw, 0, 'XYZ');
   // squash (sq > 0: wider and shorter, on its foot) / stretch (sq < 0)
   root.scale.set(1 + sq * 0.22, 1 - sq * 0.22, 1 + sq * 0.22);
@@ -209,13 +216,14 @@ function renderTo(m, yaw, pitch, sq, cv) {
   } catch (e) {
     console.warn('iconRender gpu', e);
     restoreState(renderer, prev);
+    pivot.remove(obj);
     return false;
   }
   restoreState(renderer, prev);
-  pivot.remove(m.mesh);
+  pivot.remove(obj);
   const t1 = performance.now();
   _prof.gpu += t1 - t0;
-  // flip (GL rows run bottom-up), un-premultiply the anti-aliased edges
+  // flip (GL rows run bottom-up); no multisampling, so alpha is 0 or 255
   cv.width !== S && (cv.width = S);
   cv.height !== S && (cv.height = S);
   const cx = cv.getContext('2d', CTX);
@@ -224,12 +232,8 @@ function renderTo(m, yaw, pitch, sq, cv) {
     const src = (S - 1 - y) * S * 4, dst = y * S * 4;
     for (let x = 0; x < S * 4; x += 4) {
       const a = buf[src + x + 3];
-      if (!a) continue;
-      const k = 255 / a;
-      d[dst + x] = Math.min(255, buf[src + x] * k);
-      d[dst + x + 1] = Math.min(255, buf[src + x + 1] * k);
-      d[dst + x + 2] = Math.min(255, buf[src + x + 2] * k);
-      d[dst + x + 3] = a;
+      if (a < 128) continue;
+      d[dst + x] = buf[src + x]; d[dst + x + 1] = buf[src + x + 1]; d[dst + x + 2] = buf[src + x + 2]; d[dst + x + 3] = 255;
     }
   }
   cx.putImageData(im, 0, 0);
@@ -238,31 +242,51 @@ function renderTo(m, yaw, pitch, sq, cv) {
 }
 
 const CTX = { willReadFrequently: true };
-const tmp = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-/** The finish: a soft plum contact shadow and a thin plum outline under the render. */
+const rgbOf = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const INK = rgbOf(PAL.ink), LIT = rgbOf(PAL.plumMid);
+/** One art pixel in device px for a picture S wide (items are 48 art px across). */
+const artOf = (S) => Math.max(1, Math.round(S / 48));
+/**
+ * The finish, all hard pixels: every colour snapped to the master palette, then a one-art-pixel
+ * outline round the silhouette (plum where the light hits, top/left; ink elsewhere) and one more
+ * art pixel of ink under it (the woodcut's heavier shadow-side line).
+ */
 function finishCell(raw, out) {
-  const S = raw.width, w = Math.max(1.5, S / 90);
+  const S = raw.width, o = artOf(S);
   out.width = out.height = S;
-  tmp.width = tmp.height = S;
-  const t = tmp.getContext('2d');
-  t.clearRect(0, 0, S, S);
-  t.drawImage(raw, 0, 0);
-  t.globalCompositeOperation = 'source-in';
-  t.fillStyle = '#2a1830';
-  t.fillRect(0, 0, S, S);
-  t.globalCompositeOperation = 'source-over';
-  const o = out.getContext('2d');
-  o.clearRect(0, 0, S, S);
-  // a contact shadow, down and a little right
-  o.globalAlpha = 0.38;
-  o.filter = `blur(${w * 1.2}px)`;
-  o.drawImage(tmp, w * 0.8, w * 1.8);
-  o.filter = 'none';
-  // the outline: the silhouette nudged round a circle
-  o.globalAlpha = 0.92;
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; o.drawImage(tmp, Math.cos(a) * w, Math.sin(a) * w); }
-  o.globalAlpha = 1;
-  o.drawImage(raw, 0, 0);
+  const im = raw.getContext('2d', CTX).getImageData(0, 0, S, S), d = im.data;
+  const A = new Uint8Array(S * S);
+  for (let i = 0, k = 0; i < S * S; i++, k += 4) {
+    if (d[k + 3] < 128) { d[k + 3] = 0; continue; }
+    A[i] = 1;
+    const p = PALETTE[snapIndex(d[k], d[k + 1], d[k + 2])].rgb;
+    d[k] = p[0]; d[k + 1] = p[1]; d[k + 2] = p[2]; d[k + 3] = 255;
+  }
+  const at = (x, y) => x >= 0 && y >= 0 && x < S && y < S && A[y * S + x] === 1;
+  const put = (k, c) => { d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; };
+  const O = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    if (A[i]) continue;
+    // the shape within one art pixel (a plus, so corners stay round like a hand-drawn line)
+    let lo = false, hi = false;
+    for (let t = 1; t <= o; t++) {
+      if (at(x + t, y) || at(x, y + t)) lo = true; // shape to the right/below: this is its top/left edge
+      if (at(x - t, y) || at(x, y - t)) hi = true;
+    }
+    if (!lo && !hi) continue;
+    O[i] = 1;
+    put(i * 4, lo && !hi ? LIT : INK);
+  }
+  // the heavier line under the shape
+  for (let y = S - 1; y >= 0; y--) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    if (A[i] || O[i]) continue;
+    let k = false;
+    for (let t = 1; t <= o && !k; t++) if (y - t >= 0 && O[(y - t) * S + x] === 1 && d[((y - t) * S + x) * 4] === INK[0] && at(x, y - t - o)) k = true;
+    if (k) { O[i] = 2; put(i * 4, INK); }
+  }
+  out.getContext('2d', CTX).putImageData(im, 0, 0);
 }
 
 // ------------------------------------------------------------------ the atlas
@@ -292,7 +316,7 @@ function build(key) {
     finishCell(raw, fin);
     const s = slot();
     pages[s.page].getContext('2d').drawImage(fin, s.x, s.y);
-    cell = { ...s, url: fin.toDataURL('image/webp', 0.94) }; // (webp: the stylesheet tells these apart from pixel art)
+    cell = { ...s, url: fin.toDataURL('image/png') };
     urlKey.set(cell.url, key);
   }
   cells.set(key, cell);
@@ -322,21 +346,49 @@ export function iconURL(key, { force = false } = {}) {
   if (c === undefined) soon(key);
   return c?.url ?? null;
 }
-const small = new Map();
-/** The still drawn at `size` px (the atlas cell scaled down), or null while it isn't rendered. */
+const small = new Map(), sizedURL = new Map();
+const sizedRaw = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+/** The still rendered at exactly `size` px (crisp at that size, cached), or null if it can't be yet. */
 export function iconCanvas(key, size = ICON_PX) {
-  iconURL(key, { force: true });
-  const c = cells.get(key);
-  if (!c) return null;
   const k = key + '@' + size;
   if (small.has(k)) return small.get(k);
+  if (!validKey(key)) return null;
+  const m = meshOf(key);
+  if (!m) return null;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  const x = cv.getContext('2d', CTX);
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(pages[c.page], c.x, c.y, cellPx(), cellPx(), 0, 0, size, size);
+  if (!renderTo(m, m.pose.yaw, m.pose.pitch, 0, sizedRaw, size)) return null;
+  finishCell(sizedRaw, cv);
   small.set(k, cv);
   return cv;
+}
+/** A data URL of the item at exactly px × px (the hotbar's smaller spots), or the atlas icon while it can't render. */
+export function iconSized(key, px) {
+  px = Math.round(px);
+  if (px === cellPx()) return iconURL(key);
+  const k = key + '@' + px;
+  if (sizedURL.has(k)) return sizedURL.get(k);
+  const cv = iconCanvas(key, px);
+  if (!cv) return iconURL(key);
+  const url = cv.toDataURL('image/png');
+  sizedURL.set(k, url);
+  urlKey.set(url, key);
+  return url;
+}
+/**
+ * Any voxel object (a UI hero piece: the coin stack, src/ui/kit/vox.js) rendered flat and crisp at
+ * px × px with the same finish. The object is framed to fit (its bounding box over a small turn).
+ */
+export function renderObject(obj, px, { yaw = 0.6, pitch = 0.42, sq = 0 } = {}) {
+  const g = gpu();
+  if (!g) return null;
+  obj.traverse?.((n) => { if (n.isMesh) n.material = g.mats.matte; });
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const half = (Math.max(sz.x, sz.y, sz.z) / 2) * 1.12;
+  obj.position.sub(c);
+  const raw = document.createElement('canvas'), out = document.createElement('canvas');
+  if (!shoot(g, obj, { half, cx: 0, cy: 0 }, yaw, pitch, sq, raw, Math.round(px))) return null;
+  finishCell(raw, out);
+  return out;
 }
 export const keyOfURL = (url) => urlKey.get(url) || null;
 export const hasIcon = (key) => !!cells.get(key);

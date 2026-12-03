@@ -1,46 +1,12 @@
 /* ---------- first person ('deep'): radar, crosshair, look card, touch pad, survey map ---------- */
 
-/* radar: a brass scope in the top-left corner */
-.radar {
-  position: absolute; left: calc(var(--sal) + var(--px) * 3); top: calc(var(--sat) + var(--px) * 3);
-  width: calc(var(--px) * 54); height: calc(var(--px) * 54); padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit;
-  filter: drop-shadow(var(--px) calc(var(--px) * 2) 0 rgba(6, 3, 4, .5)); transition: transform .15s var(--pop);
-}
-#ui:not([data-hud=deep]) .radar, #ui.panel-open .radar { display: none; }
-.radar:hover { transform: translateY(calc(var(--px) * -1)); }
-.radar:active { transform: scale(.98); }
-.radar-screen { position: absolute; left: calc(var(--px) * 9); top: calc(var(--px) * 9); width: calc(var(--px) * 36); height: calc(var(--px) * 36); }
-.radar-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* the north fleur riding the dial band (Radar.js swingNorth) */
-.radar-north {
-  position: absolute; left: 50%; top: 50%; width: calc(var(--px) * 9); height: calc(var(--px) * 12); margin: calc(var(--px) * -6) 0 0 calc(var(--px) * -4.5);
-  pointer-events: none; filter: drop-shadow(var(--px) var(--px) 0 rgba(10, 4, 2, .45)); transform: translateY(calc(var(--px) * -22));
-}
-.radar-tag {
-  position: absolute; left: calc(var(--px) * 2); bottom: calc(var(--px) * -4); white-space: nowrap; pointer-events: none;
-  font-size: 16px; line-height: 1; color: #2a1806; padding: var(--px) calc(var(--px) * 2);
-  background: linear-gradient(#fff0b0 0 var(--px), #e8be5a var(--px) calc(100% - var(--px)), #a8772c calc(100% - var(--px)));
-  box-shadow: 0 0 0 var(--px) #3a2410;
-}
-.radar-tag img { width: calc(var(--px) * 7); height: calc(var(--px) * 5); margin: 0 var(--px) 0 calc(var(--px) * 2); vertical-align: middle; position: relative; top: calc(var(--px) * -1); }
-#ui[data-hud=deep] .hud-tl { left: calc(var(--sal) + var(--px) * 62); }
-#ui[data-hud=deep] .depth {
-  left: calc(var(--sal) + var(--px) * 8); right: auto; top: calc(var(--sat) + var(--px) * 62); text-align: left;
-}
-/* shown while a first-person scene has a depth to report (setDepth(null) hides it) */
-#ui[data-hud=deep] .depth.show { opacity: 1; transform: none; }
-#ui[data-hud=deep] .depth img { order: 0; }
-#ui[data-hud=deep] .depth-txt b { font-size: max(var(--g), round(27px + 2px, var(--g))); }
-#ui.panel-open .depth, #ui.panel-open .depth.show { opacity: 0; }
-
+/* (wave 22: the minimap, the floor chip and the crosshair's sizes are in src/ui/kit/hud.css) */
 /* crosshair: a pixel reticle in the middle, the name of what you look at under it */
-.xh { position: absolute; left: 50%; top: 50%; width: calc(var(--px) * 25); height: calc(var(--px) * 25); margin: calc(var(--px) * -12) 0 0 calc(var(--px) * -12); pointer-events: none; }
+.xh { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 #ui:not([data-hud=deep]) .xh, #ui.panel-open .xh { display: none; }
 .xh-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-.xh-ret { position: absolute; left: calc(var(--px) * 5); top: calc(var(--px) * 5); width: calc(var(--px) * 15); height: calc(var(--px) * 15); opacity: .92; }
+.xh-ret { position: absolute; }
 .xh[data-kind=none] .xh-ret { opacity: .7; }
-.xh[data-kind=ore] .xh-ret, .xh[data-kind=enemy] .xh-ret, .xh[data-kind=use] .xh-ret { animation: xhPulse 1s ease-in-out infinite; }
-@keyframes xhPulse { 50% { transform: scale(1.08); } }
 /* (wave 9) the name floats under the reticle, no tag behind it: outlined letters that drop in
    (src/ui/floatType.js, Crosshair.js) and scatter into bits when you look away */
 .xh-label {

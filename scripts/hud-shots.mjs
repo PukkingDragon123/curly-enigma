@@ -54,7 +54,7 @@ if (!only || only === 'items') {
     }
     document.body.append(box);
   });
-  for (let i = 0; i < 20; i++) { await wait(500); const ok = await ev(() => [...document.querySelectorAll('#itemstrip img')].every((i) => i.src.startsWith('data:image/webp'))); if (ok) break; }
+  for (let i = 0; i < 20; i++) { await wait(500); const ok = await ev(async () => { const IR = await import('/src/ui/iconRender.js'); return [...document.querySelectorAll('#itemstrip img')].every((i) => !!IR.keyOfURL(i.src)); }); if (ok) break; }
   await wait(500);
   await shot('items-closeup', { x: 0, y: 100, width: W, height: 640 });
   const r = await ev(() => { const im = document.querySelectorAll('#itemstrip img')[1].getBoundingClientRect(); return [im.left + im.width / 2, im.top + im.height / 2]; });
