@@ -383,7 +383,7 @@ const TAG = [
 ];
 const brassTag = () => pixmap(TAG, { k: 0x2a1406, H: 0xf8dc86, y: 0xd8a440, o: 0x8a5a1a, n: 0x3a2408 });
 
-const sp = (key, fn, o) => art('pk:' + key, fn, o ?? (/^(pocket|sleeve|loop)/.test(key) ? { detail: false, edges: false } : /^(well|brass)/.test(key) ? { res: 1, refine: false, detail: false, edges: false } : { brown: 'leather' })); // stretched pieces: no material texture; the hand-drawn maps at one pixel a pixel
+const sp = (key, fn, o) => art('pk:' + key, fn, o ?? (/^(pocket|sleeve|loop)/.test(key) ? { detail: false, edges: false } : /^(well|brass)/.test(key) ? { detail: false, edges: false } : { brown: 'leather' })); // stretched pieces: no material texture; the hand-drawn maps at one pixel a pixel
 export const PACK_ART = {
   leather: () => sp('leather', () => leatherTile(LEATHER, 3)),
   flapLeather: () => sp('flapLeather', () => leatherTile(LEATHER_D, 29)),
