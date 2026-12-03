@@ -15,7 +15,7 @@
 
 /* frames */
 .k-plate { border: calc(var(--ap) * 8) solid transparent; border-image: var(--k-f-plate) 8 fill / calc(var(--ap) * 8) repeat; color: var(--k-cream); }
-.k-chip { border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-chip) 4 fill / calc(var(--ap) * 4) repeat; color: var(--k-cream); }
+.k-chip { border: calc(var(--ap) * 6) solid transparent; border-image: var(--k-f-chip) 6 fill / calc(var(--ap) * 6) repeat; color: var(--k-cream); }
 .k-chip.hot { border-image-source: var(--k-f-chip-hot); }
 .k-tip {
   border: calc(var(--ap) * 4) solid transparent; border-image: var(--k-f-tip) 4 fill / calc(var(--ap) * 4) repeat;
@@ -87,7 +87,16 @@
 /* bars: a groove cut in iron, the fill tiled in whole art px */
 .k-bar { position: relative; height: calc(var(--ap) * 14); }
 .k-bar-in { position: absolute; inset: 0; border: calc(var(--ap) * 3) solid transparent; border-image: var(--k-f-trough) 3 fill / calc(var(--ap) * 3) repeat; }
-.k-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; display: block; background: var(--k-fill-stam) 0 0 / calc(var(--ap) * 8) calc(var(--ap) * 8) repeat-x; image-rendering: pixelated; transition: width .18s var(--k-snap); }
+.k-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; display: block; background: var(--k-fill-stam) 0 0 / calc(var(--ap) * 8) calc(var(--ap) * 8) repeat-x; image-rendering: pixelated; transition: width .18s var(--k-snap); animation: kFlow 1.6s steps(8) infinite; }
+/* the molten fill drifts along the tube a whole art px at a time */
+@keyframes kFlow { to { background-position-x: calc(var(--ap) * 8); } }
+/* a bar's ends clamped in brass ferrules (add .k-bar-cl) */
+.k-bar-cl::before, .k-bar-cl::after { content: ''; position: absolute; z-index: 2; top: calc(var(--ap) * -2); width: calc(var(--ap) * 6); height: calc(var(--ap) * 18); background: var(--k-g-ferrule) 0 0 / 100% 100%; image-rendering: pixelated; pointer-events: none; }
+.k-bar-cl::before { left: calc(var(--ap) * -3); }
+.k-bar-cl::after { right: calc(var(--ap) * -3); }
+/* a digit in a sunk window (the money counter) */
+.k-win { display: inline-block; box-sizing: border-box; min-width: calc(var(--ap) * 10); height: calc(var(--ap) * 15); padding: 0 calc(var(--ap) * 1); border: calc(var(--ap) * 2) solid transparent; border-image: var(--k-f-win) 2 fill / calc(var(--ap) * 2) repeat; image-rendering: pixelated;
+  font: var(--k-fs)/calc(var(--ap) * 11) var(--font); text-align: center; color: var(--k-x); text-shadow: 0 var(--ap) 0 var(--k-ink); overflow: hidden; }
 .k-fill-low { background-image: var(--k-fill-low); }
 .k-fill-hunger { background-image: var(--k-fill-hunger); }
 .k-fill-injury { background-image: var(--k-fill-injury); }

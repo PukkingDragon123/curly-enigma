@@ -32,12 +32,12 @@ export class StaminaBar {
     this.face.setBox(FACE, FACE, 1);
     this.faceCv = el('canvas', { class: 'pix', width: FACE, height: FACE });
     this.faceCtx = this.faceCv.getContext('2d');
-    this.faceChip = K.chip([this.faceCv], 'h-face');
+    this.faceChip = K.chip([this.faceCv], 'h-face brass'); // a brass medallion round the face
     this.gEl = el('i', { class: 'h-g k-fill-ghost' });
     this.sEl = el('i', { class: 'h-s' });
     this.huEl = el('i', { class: 'h-hu k-fill-hunger' });
     this.inEl = el('i', { class: 'h-in k-fill-injury' });
-    this.barEl = el('div', { class: 'k-bar' }, [el('div', { class: 'k-bar-in' }, [this.gEl, this.sEl, this.huEl, this.inEl])]);
+    this.barEl = el('div', { class: 'k-bar k-bar-cl' }, [el('div', { class: 'k-bar-in' }, [this.gEl, this.sEl, this.huEl, this.inEl])]);
     this.bar = el('div', { class: 'stam', 'data-solid': '', role: 'meter', 'aria-label': 'Stamina' }, [this.faceChip, this.barEl]);
     this.dock = el('div', { class: 'stam-dock free' }, [this.bar]);
     hud.ui.hud.append(this.dock);

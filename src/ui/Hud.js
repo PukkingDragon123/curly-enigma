@@ -32,13 +32,14 @@ export class Hud {
     this.pinned = 0;
 
     // ---- money: the coin stack (voxel, rendered once the renderer is up) and its brass counter
-    this.goldNum = el('span', { class: 'h-gold' }, formatGoldFull(st.gold));
+    this.goldNum = el('span', { class: 'h-gold' }); // a mechanical counter: each digit in its own sunk window
+    this.setGold(formatGoldFull(st.gold));
     this.pouchImg = el('img', { class: 'pix h-coins', src: K.art('coin'), alt: '' });
     this.pouchDelta = el('span', { class: 'h-delta' });
     this.pouch = el('div', { class: 'pouch h-money', title: 'Gold' }, [
-      this.pouchImg, K.chip([this.goldNum, el('span', { class: 'h-gold-u' }, 'g')], 'brass'), this.pouchDelta,
+      this.pouchImg, K.chip([this.goldNum], 'brass'), this.pouchDelta,
     ]);
-    whenReady(() => { const u = coinStack(Math.round(32 * apPx() * Math.min(3, window.devicePixelRatio || 1))); if (u) this.pouchImg.src = u; });
+    whenReady(() => { const u = coinStack(Math.round(40 * apPx() * Math.min(3, window.devicePixelRatio || 1))); if (u) this.pouchImg.src = u; });
     this.tl = el('div', { class: 'hud-tl' }, [this.pouch]);
 
     // ---- floor & depth (top right, under the minimap)
@@ -83,7 +84,7 @@ export class Hud {
   refresh() {
     const st = this.game.state;
     this.goldShown = st.gold;
-    this.goldNum.textContent = formatGoldFull(st.gold);
+    this.setGold(formatGoldFull(st.gold));
   }
 
   setMode(mode) {
@@ -246,6 +247,24 @@ export class Hud {
     if (this.calm) { this.calm = false; this.ui.root.classList.remove('hud-calm'); }
   }
 
+  /** The counter's text: digits in windows, separators between; a changed digit rolls up into place. */
+  setGold(t) {
+    if (t === this._gt) return;
+    const old = this._gt || '';
+    this._gt = t;
+    const shape = (x) => x.replace(/\d/g, '9');
+    if (shape(old) !== shape(t)) {
+      this.goldNum.textContent = '';
+      for (const ch of t) this.goldNum.append(/\d/.test(ch) ? el('span', { class: 'k-win h-dig' }, ch) : el('i', { class: 'h-sep' }, ch));
+      return;
+    }
+    const kids = this.goldNum.children;
+    for (let i = 0; i < t.length; i++) {
+      const n = kids[i];
+      if (n && n.textContent !== t[i]) { n.textContent = t[i]; n.classList.remove('roll'); void n.offsetWidth; n.classList.add('roll'); }
+    }
+  }
+
   // ------------------------------------------------------------ per frame
   update(dt) {
     const st = this.game.state;
@@ -257,7 +276,7 @@ export class Hud {
     if (diff !== 0) {
       if (Math.abs(diff) < 1) this.goldShown = target;
       else this.goldShown += diff * (1 - Math.exp(-dt * 9)) + Math.sign(diff) * Math.min(Math.abs(diff), 80 * dt);
-      this.goldNum.textContent = formatGoldFull(Math.round(this.goldShown));
+      this.setGold(formatGoldFull(Math.round(this.goldShown)));
     }
     if (this.packTagT > 0 && !(this.bag && this.bag.n >= this.bag.cap)) { this.packTagT -= dt; if (this.packTagT <= 0) out(this.packTag).then(() => { if (this.packTagT <= 0) this.packTag.hidden = true; }); }
     this.stam.update(dt);

@@ -31,8 +31,8 @@ const frame = (f, ch = null) => ({ ...f, map: ch ? swap(f.map, ch) : f.map });
 export const FRAMES = {
   plate: A.PLATE,
   chip: A.CHIP,
-  'chip-hot': frame(A.CHIP, A.EMBER),
-  'chip-brass': frame(A.CHIP, A.BRASS),
+  'chip-hot': A.CHIP_HOT,
+  'chip-brass': A.CHIP_BRASS,
   slot: A.SLOT,
   'slot-hot': frame(A.SLOT, A.HOT),
   btn: A.BTN,
@@ -45,15 +45,17 @@ export const FRAMES = {
   'tab-on': frame(A.TAB, A.TAB_ON),
   tip: A.TIP,
   badge: A.BADGE,
+  'badge-hot': frame(A.BADGE, A.HOT),
   key: A.KEY,
   trough: A.TROUGH,
   track: A.TRACK,
   thumb: A.THUMB,
   rule: A.RULE,
+  win: A.WIN,
 };
 const GLYPH = {
   pack: A.ICON_PACK, book: A.ICON_BOOK, menu: A.ICON_MENU, coin: A.COIN, stairs: A.ICON_STAIRS, quest: A.ICON_QUEST,
-  north: A.NORTH, mouse: A.MOUSE, waypoint: A.WAYPOINT, spark: A.SPARK, arrowN: A.ARROW_N, arrowNE: A.ARROW_NE, tick: A.TICK,
+  north: A.NORTH, mouse: A.MOUSE, waypoint: A.WAYPOINT, spark: A.SPARK, arrowN: A.ARROW_N, arrowNE: A.ARROW_NE, tick: A.TICK, ferrule: A.FERRULE,
 };
 
 /** A map's data URL by name: frames, glyphs, fills ('fill-stam'), marks ('mark-ore'). */
