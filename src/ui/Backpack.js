@@ -6,23 +6,22 @@
 //  - the belt along the bag's foot: the nine hotbar slots (keys 1–9 in the mine, the house and
 //    town), the same slots as everywhere: drag stacks onto it, or tools off the rack
 //  - tool rack + gear hooks on the side = equipment (drag a tool onto the belt; click → its tag)
-//  - front pockets = Index Book, coin pouch, savings jar toward the Surface Ticket, calendar,
-//    snacks; or, at home, the trunk where whatever didn't fit waits
+//  - at home (when it holds something) the trunk beside it, where whatever didn't fit waits
+//    (wave 22 restore: the front pockets went: the book, gold, savings, day and snacks are all on the
+//    HUD or in the pockets already)
 //  - click / drag to pick up, put down and swap, right-click to split, shift-click between the
 //    belt and the pack, drag out of the pack (or onto the toss pit) to drop it (see invGrid.js)
-//  - clicking anything hangs a paper tag on it: name, quality, notes, value and actions
+//  - clicking anything hangs a small leather tag on it: name, quality, value and actions
 //
 //   openBackpack(game, { side: 'trunk' | 'front' }) → panel handle (ui.openInventory())
-import { el, formatGoldFull, formatGold, clamp } from '../core/util.js';
+import { el, formatGoldFull, clamp } from '../core/util.js';
 import { iconURL } from '../gfx/PixelArt.js';
 import { ITEMS, sellPrice, CAT_LABEL } from '../data/items.js';
 import { BUFFS } from '../data/recipes.js';
-import { GOAL_GOLD } from '../core/State.js';
 import { gradeFor } from '../data/weapons.js';
 import * as Inv from '../core/inventory.js';
 import * as W from '../core/weight.js';
 import { HOTBAR_N, KIND_LABEL, KIND_ICON, refItem } from '../core/hotbar.js';
-import { SPR } from './uiSprites.js';
 import { qColor, pips, stagger, put } from './common.js';
 import { SlotDnD, slotEl, stackIcon, stackName, bounce } from './invGrid.js';
 import { INV_ART, installInvArt, installPackKit } from './invArt.js';
@@ -33,7 +32,6 @@ import { installPanelArt } from './panelArt.js'; // (wave 9: cast brass corners 
 const TOOL_SLOTS = [['pick', 'Pickaxe', 'pick_rusty'], ['chisel', 'Chisel', 'chisel_basic'], ['brush', 'Brush', 'brush_basic'], ['drill', 'Drill', 'drill_steam'], ['xray', 'X-Ray Lamp', 'xray_lamp'], ['build', 'Blocks', 'blk_planks']];
 const GEAR_SLOTS = [['helmet', 'Helmet', 'helmet_basic'], ['gloves', 'Gloves', 'rubber_gloves'], ['suit', 'Suit', 'heat_suit'], ['boots', 'Boots', 'grip_boots'], ['bag', 'Bag', 'bag_small']];
 const BAGS = ['bag_small', 'bag_medium', 'bag_large', 'bag_huge', 'bag_bottomless'];
-const edible = (it) => it && (it.cat === 'food' || it.food);
 const COLS = Inv.COLS;
 
 /**
@@ -57,12 +55,8 @@ export function openBackpack(game, opts = {}) {
   const H = HOTBAR_N;
   let firstRender = true;
   const atHome = game.sceneName === 'home';
-  const sides = () => {
-    const out = ['front'];
-    if (opts.side === 'trunk' || (atHome && Inv.usedSlots(Inv.stash(st)) > 0)) out.push('trunk');
-    return out;
-  };
-  let side = opts.side && sides().includes(opts.side) ? opts.side : 'front';
+  const sides = () => (opts.side === 'trunk' || (atHome && Inv.usedSlots(Inv.stash(st)) > 0) ? ['trunk'] : []);
+  let side = sides().includes('trunk') ? 'trunk' : 'front';
 
   // ---------------------------------------------------------------- containers
   // 'bag': the carried slots (0..H-1 the belt, then the pack); 'trunk': the stash at home;
@@ -82,11 +76,10 @@ export function openBackpack(game, opts = {}) {
   // ---------------------------------------------------------------- structure
   const grid = el('div', { class: 'bp-grid', role: 'grid', 'aria-label': 'Backpack pockets' });
   const scroll = el('div', { class: 'bp-scroll' }, [grid]);
-  const count = el('span', { class: 'bp-count' });
   const scale = el('span', { class: 'bp-scale', title: 'How heavy your pack is' });
   const tidyB = el('button', { class: 'bp-tool', title: 'Tidy up (sort and stack)', 'aria-label': 'Tidy up', onclick: () => tidy('bag') }, [el('img', { class: 'pix', src: INV_ART.brush(), alt: '' }), el('span', {}, 'Tidy')]);
   const toss = el('div', { class: 'bp-toss', 'data-drop': 'toss', title: 'Drop a stack here to throw it away' }, [el('img', { class: 'pix', src: INV_ART.toss(false), alt: '' }), el('span', {}, 'Toss')]);
-  const bar = el('div', { class: 'bp-bar' }, [count, scale, el('i', { class: 'spacer' }), tidyB, toss]);
+  const bar = el('div', { class: 'bp-bar' }, [scale, el('i', { class: 'spacer' }), tidyB, toss]);
   const tag = el('div', { class: 'bp-tag', hidden: true });
   const twine = el('i', { class: 'bp-twine', hidden: true });
   const tip = el('div', { class: 'inv-tip', hidden: true, role: 'tooltip' });
@@ -98,10 +91,7 @@ export function openBackpack(game, opts = {}) {
   const sideBody = el('div', { class: 'bp-sidebody' });
   const sideEl = el('aside', { class: 'bp-side' }, [sideTabs, sideBody]);
   const body = el('div', { class: 'bp-body' }, [equip, main, sideEl]);
-  const flap = el('div', { class: 'bp-flap' }, [
-    el('i', { class: 'bp-strap l' }), el('i', { class: 'bp-strap r' }),
-    el('div', { class: 'bp-patch' }, [el('span', {}, 'Backpack')]),
-  ]);
+  const flap = el('div', { class: 'bp-flap' }, [el('i', { class: 'bp-strap l' }), el('i', { class: 'bp-strap r' })]);
   const root = el('div', { class: 'bp' }, [flap, body, tip]);
   installInvArt(root);
   installPackArt(root);
@@ -142,11 +132,6 @@ export function openBackpack(game, opts = {}) {
     grid.append(pack);
     const nodes = [...pack.querySelectorAll('.inv-slot:not(.sewn)')];
     if (animate) stagger(nodes, firstRender ? 16 : 8);
-    let used = 0;
-    for (let i = H; i < cap; i++) if (slots[i]) used++;
-    count.innerHTML = `<b>${used}</b>/${P}`;
-    count.title = `${used} of ${P} pockets used`;
-    count.classList.toggle('full', used >= P);
     renderScale();
   };
   /** The spring scale: kg carried vs what the bag carries comfortably. */
@@ -168,7 +153,7 @@ export function openBackpack(game, opts = {}) {
   const renderEquip = () => {
     equip.innerHTML = '';
     const col = (title, list, cls) => {
-      const c = el('div', { class: 'bp-col ' + cls }, [el('div', { class: 'bp-coltitle' }, title)]);
+      const c = el('div', { class: 'bp-col ' + cls, 'aria-label': title });
       for (const [slot, label, sample] of list) {
         const cur = st.equipped(slot);
         const owned = Object.keys(st.data.owned).filter((id) => ITEMS[id]?.slot === slot);
@@ -184,7 +169,7 @@ export function openBackpack(game, opts = {}) {
       return c;
     };
     // the tool rack: drag a tool onto the belt (or shift-click it there); a hung one shows a brass tag
-    const tools = el('div', { class: 'bp-col tools' }, [el('div', { class: 'bp-coltitle' }, 'Tools')]);
+    const tools = el('div', { class: 'bp-col tools', 'aria-label': 'Tools' });
     const belt = Inv.bag(st).slice(0, H);
     rack.forEach((r, i) => {
       const k = r.tool, label = TOOL_SLOTS[i][1], cur = refItem(st, k);
@@ -209,68 +194,14 @@ export function openBackpack(game, opts = {}) {
     if (avail > 40 && need > avail + 1) equip.style.setProperty('--rk', Math.max(0.55, (avail / need) * 0.97).toFixed(3));
   };
 
-  // ---------------------------------------------------------------- the side: front pockets, the trunk
+  // ---------------------------------------------------------------- the side: the trunk (at home)
   const renderSideTabs = () => {
     const list = sides();
-    if (!list.includes(side)) side = 'front';
+    side = list.includes('trunk') ? 'trunk' : 'front';
     sideTabs.innerHTML = '';
-    sideTabs.hidden = list.length < 2;
-    const label = { front: 'Pockets', trunk: 'Trunk' };
-    for (const k of list) {
-      sideTabs.append(el('button', {
-        class: 'bp-label' + (side === k ? ' on' : ''), role: 'tab', 'aria-selected': side === k ? 'true' : 'false',
-        onclick: () => { if (side === k) return; side = k; closeTag(); audio.play('page'); renderSide(true); },
-      }, label[k]));
-    }
+    sideTabs.hidden = true; // (one side at most now: no tabs to pick)
+    sideEl.hidden = side !== 'trunk';
     root.classList.toggle('with-trunk', side === 'trunk');
-  };
-
-  const renderFront = () => {
-    const g = st.gold;
-    const p = clamp(g / GOAL_GOLD, 0, 1);
-    const notes = Object.keys(st.data.index).length;
-    const bagIt = st.equipped('bag');
-    const front = el('div', { class: 'bp-front' });
-    front.append(
-      el('button', { class: 'bp-book', title: 'Index Book (B)', onclick: () => { audio.play('page'); ui.openIndex(); } }, [
-        el('img', { class: 'pix', src: SPR.bookPeek(), alt: '' }),
-        el('div', {}, [el('b', {}, 'Index Book'), el('small', {}, notes === 1 ? '1 note' : `${notes} notes`)]),
-      ]),
-      el('div', { class: 'bp-coin' }, [
-        el('img', { class: 'pix', src: SPR.pouch(g > 0), alt: '' }),
-        el('div', { title: 'Gold in the pouch' }, [el('b', {}, formatGoldFull(g))]),
-      ]),
-      el('div', { class: 'bp-jar', title: 'Savings toward the Surface Ticket' }, [
-        el('img', { class: 'pix', src: SPR.jar(p), alt: '' }),
-        el('div', { class: 'bp-jar-txt' }, [
-          el('small', {}, 'Surface Ticket'),
-          el('div', { class: 'bp-goal' }, [el('i', { style: { width: (p * 100).toFixed(2) + '%' } }), el('img', { class: 'pix', src: iconURL('exit_ticket'), alt: '' })]),
-          el('span', { title: `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}% of the way` }, `${formatGold(g)} / 1M`),
-        ]),
-      ]),
-      el('div', { class: 'bp-day' }, [
-        el('div', { class: 'bp-cal' }, [el('img', { class: 'pix', src: SPR.calendar(false), alt: '' }), el('b', {}, String(st.data.day))]),
-        el('div', {}, [el('small', {}, bagIt ? bagIt.name : 'Bag'), el('span', {}, `${Inv.bagPockets(st)} pockets`)]),
-      ]),
-    );
-    // snack pouch: quick access to food in the pockets
-    const foods = st.inventory(edible).sort((a, b) => (ITEMS[b.id].energy ?? ITEMS[b.id].food ?? 0) - (ITEMS[a.id].energy ?? ITEMS[a.id].food ?? 0)).slice(0, 4);
-    const snack = el('div', { class: 'bp-snacks' }, [el('div', { class: 'bp-coltitle' }, 'Snacks')]);
-    const row = el('div', { class: 'bp-snack-row' });
-    for (const f of foods) {
-      const it = ITEMS[f.id];
-      const slots = Inv.bag(st);
-      const i = slots.findIndex((s) => s && s.id === f.id);
-      const b = el('button', { class: 'bp-snack', title: `${it.name} (+${it.energy ?? it.food})` }, [
-        el('img', { class: 'pix', src: itemVox.src(f.id, itemVox.itemPx('snack')), alt: '', 'data-vox': f.id }), el('span', { class: 'n' }, String(f.n)),
-      ]);
-      b.onclick = () => { if (i >= 0) selectSlot('bag', i, root.querySelector(`.inv-slot[data-c="bag"][data-i="${i}"]`)); };
-      row.append(b);
-    }
-    if (!foods.length) row.append(el('span', { class: 'bp-none' }, 'No food packed.'));
-    snack.append(row);
-    front.append(snack);
-    return front;
   };
 
   const renderTrunk = () => {
@@ -280,7 +211,7 @@ export function openBackpack(game, opts = {}) {
     const sz = SZ();
     for (let i = 0; i < n; i++) tg.append(slotEl(slots[i] || null, { c: 'trunk', i, frame: 'trunk', size: sz, hide: dnd?.heldFrom('trunk', i) || 0, sel: selKey === `slot:trunk:${i}` }));
     return el('div', { class: 'bp-trunk' }, [
-      el('div', { class: 'bp-trunk-head' }, [el('b', {}, 'The trunk'), el('small', {}, atHome ? 'Whatever didn\'t fit in your pack waits in here.' : 'It stays at home.'), el('button', { class: 'bp-tool sm', title: 'Tidy the trunk', 'aria-label': 'Tidy the trunk', onclick: () => tidy('trunk') }, [el('img', { class: 'pix', src: INV_ART.brush(), alt: '' })])]),
+      el('div', { class: 'bp-trunk-head' }, [el('b', {}, 'Trunk'), el('button', { class: 'bp-tool sm', title: 'Tidy the trunk', 'aria-label': 'Tidy the trunk', onclick: () => tidy('trunk') }, [el('img', { class: 'pix', src: INV_ART.brush(), alt: '' })])]),
       el('div', { class: 'bp-tscroll' }, [tg]),
     ]);
   };
@@ -288,7 +219,8 @@ export function openBackpack(game, opts = {}) {
   const renderSide = (animate = false) => {
     renderSideTabs();
     sideBody.innerHTML = '';
-    const node = side === 'trunk' ? renderTrunk() : renderFront();
+    if (side !== 'trunk') return;
+    const node = renderTrunk();
     sideBody.append(node);
     if (animate) bounce(node, 'swap-in');
   };
@@ -498,11 +430,9 @@ export function openBackpack(game, opts = {}) {
     const n = Inv.stackN(s);
     const q = Inv.stackQ(s);
     const info = [];
-    if (q !== null) info.push(`Quality <b style="color:${qColor(q)}">${q}%</b> on average${n > 1 && Math.min(...s.lots.map((l) => l.q)) !== Math.max(...s.lots.map((l) => l.q)) ? ` (${Math.min(...s.lots.map((l) => l.q))}–${Math.max(...s.lots.map((l) => l.q))}%)` : ''}${Inv.stackPristine(s) ? ` · ${s.lots.filter((l) => l.p).length} pristine` : ''}`);
-    if (it.value) info.push(`Worth about <span class="gold-txt">${formatGoldFull(sellPrice(s.id, q ?? 100))}g</span> each`);
-    if (it.energy || it.food) info.push(`Restores <b>${it.energy ?? it.food}</b> energy` + (it.buff ? ` · ${BUFFS[it.buff]?.name || it.buff}` : '') + (it.maxEnergy ? ` · +${it.maxEnergy} max energy` : ''));
-    info.push(Inv.stackMax(s.id) > 1 ? `${n} here · stacks to ${Inv.stackMax(s.id)}` : 'One per pocket');
-    info.push(`Weighs <b>${W.kgOf(s.id) < 0.1 ? W.kgOf(s.id).toFixed(2) : W.kgOf(s.id).toFixed(1)} kg</b>${n > 1 ? ` each (${W.stackKg(s).toFixed(1)} kg here)` : ''}`);
+    if (q !== null) info.push(`Quality <b style="color:${qColor(q)}">${q}%</b>`);
+    if (it.value) info.push(`<span class="gold-txt">${formatGoldFull(sellPrice(s.id, q ?? 100))}g</span>${n > 1 ? ' each' : ''}`);
+    if (it.energy || it.food) info.push(`+<b>${it.energy ?? it.food}</b> energy` + (it.buff ? ` · ${BUFFS[it.buff]?.name || it.buff}` : ''));
     const actions = el('div', { class: 'bp-actions' });
     if (c === 'bag' && (it.cat === 'food' || (it.food && game.scene?.allowEatRaw !== false))) {
       actions.append(el('button', { class: 'btn', onclick: () => { game.eat(s.id); render(); refreshTag(); } }, it.cat === 'food' ? 'Eat' : 'Eat raw'));
@@ -514,7 +444,6 @@ export function openBackpack(game, opts = {}) {
     put(tag,
       tagClose(),
       tagHead(stackIcon(s, itemVox.itemPx('tag')), it.name, CAT_LABEL[it.cat] || it.cat, q !== null ? pips(q, Inv.stackPristine(s)) : null, s.id),
-      el('p', { class: 'bp-desc' }, it.desc || ''),
       facts(info),
       actions,
     );
@@ -537,8 +466,7 @@ export function openBackpack(game, opts = {}) {
     put(tag,
       tagClose(),
       tagHead(stackIcon({ w }, itemVox.itemPx('tag')), w.name, 'Forged weapon', el('span', { class: 'bp-grade', style: { color: g.color, borderColor: g.color } }, `Grade ${g.g}`), itemVox.wkey(w.type, w.metal, w.infusion)),
-      el('p', { class: 'bp-desc', html: `Forged on day ${w.day}. Metal quality ${w.matQ}% · craft score ${Math.round(w.score)}` + (w.gem ? ` · socketed ${ITEMS[w.gem]?.name}` : '') }),
-      facts([`Worth about <span class="gold-txt">${formatGoldFull(w.value)}g</span> at the assay office.`, `Takes a whole pocket · weighs <b>${W.weaponKg(w).toFixed(1)} kg</b>.`]),
+      facts([`<span class="gold-txt">${formatGoldFull(w.value)}g</span>` + (w.gem ? ` · ${ITEMS[w.gem]?.name}` : '')]),
       actions,
     );
   };
@@ -578,7 +506,7 @@ export function openBackpack(game, opts = {}) {
     put(tag,
       tagClose(),
       tagHead(itemVox.src(cur ? cur.id : sample, itemVox.itemPx('tag')), cur ? cur.name : kitDesc ? label : `No ${label.toLowerCase()}`, cur ? `${label} · in use` : label, null, cur ? cur.id : null),
-      el('p', { class: 'bp-desc' }, cur ? cur.desc || '' : kitDesc || 'Empty loop. Try the shops in Deep Town.'),
+      kitDesc && !cur ? el('p', { class: 'bp-desc' }, kitDesc) : null,
       facts(info),
       others.length ? el('small', { class: 'bp-swap-t' }, 'Also packed') : null,
       others.length ? list : null,
@@ -679,7 +607,6 @@ export function openBackpack(game, opts = {}) {
   const onResize = () => { fit(); fitRack(); if (!tag.hidden) placeTag(); };
   window.addEventListener('resize', onResize);
   const unsub = [
-    st.on('gold', () => { if (side === 'front') renderSide(false); }),
     st.on('items', (e) => { if (e && (e.moved !== undefined || e.tidy || e.toss)) return; if (!tag.hidden) return; render(); }),
   ];
   // I / Tab put the backpack away again

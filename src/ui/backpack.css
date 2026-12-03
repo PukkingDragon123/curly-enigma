@@ -840,3 +840,54 @@ html.is-touch .bp-hot .inv-slot .k { display: none; }
 #ui .belt .loop.sel .loop-face::before { inset: calc(var(--px) * -6); }
 #ui .belt .loop .gauge { z-index: 3; }
 .belt-bounce { width: var(--belt-item); height: var(--belt-item); margin-left: calc(var(--belt-item) / -2); }
+
+/* ---------- wave 22 restore: the backpack as a real object. An open leather pack at a natural size
+   (not a full-width panel): the dark leather inside (no paper lining), pockets sized so the things in
+   them fill them, the flap's two buckled straps, no name plate, no column labels, no front pockets
+   (book, gold, savings, day and snacks live on the HUD or in the pockets); the trunk sits beside it at
+   home. One art pixel = one --px, as v30. ---------- */
+@media (min-width: 641px) and (min-height: 501px) {
+  html:root:root { --inv-slot: calc(var(--px) * 21); --inv-item: calc(var(--px) * 17); --rack-item: calc(var(--px) * 12); --inv-side: 0px; }
+  .bp { height: min(calc(100vh - 16px - var(--sat) - var(--sab)), calc(var(--px) * 190)); }
+  .bp-pack .inv-slot.pocket, .bp-pack .inv-slot.sewn, .bp-tgrid .inv-slot.trunk { border-width: calc(var(--px) * 3); border-image-width: calc(var(--px) * 3); }
+  .bp-pack .inv-slot.sewn::after { inset: calc(var(--px) * -3); }
+  .bp-hot .inv-slot img { width: var(--inv-item); height: var(--inv-item); margin: calc(var(--inv-item) / -2) 0 0 calc(var(--inv-item) / -2); }
+  .bp-pack .inv-slot .n, .bp-hot .inv-slot .n { right: calc(var(--px) * -2); bottom: calc(var(--px) * -3); }
+  .bp-pack .inv-slot .pips { top: calc(var(--px) * -3); left: calc(var(--px) * -2); }
+}
+.bp-side[hidden], .bp-sidetabs[hidden] { display: none; }
+.bp-body { grid-template-columns: auto minmax(0, 1fr); }
+.bp.with-trunk .bp-body { grid-template-columns: auto minmax(0, 1fr) auto; }
+.bp-flap { margin-left: calc(var(--px) * 30); margin-right: calc(var(--px) * 30); }
+.bp-strap.l { left: 18%; }
+.bp-strap.r { right: 18%; }
+/* inside the bag: its own darker leather, the mouth's shadow along the top */
+.bp-main { background: var(--pk-flap) 0 0 / calc(var(--px) * 96) repeat, #3e2414; }
+.bp-bar { padding-left: calc(var(--px) * 2); padding-right: calc(var(--px) * 2); }
+.bp-scale { background: #2e1a0e; color: #dcbf8a; box-shadow: 0 0 0 var(--px) #1e1424, inset 0 0 0 var(--px) #865632; }
+.bp-scale b { color: #fff0d2; }
+.bp-scale.over, .bp-scale.max { background: #4a2420; }
+.bp-scale em { color: #f2a272; }
+.bp-tool { background: #5a361e; color: #fff0d2; box-shadow: 0 0 0 var(--px) #1e1424, inset 0 var(--px) 0 #865632, 0 calc(var(--px) * 1.5) 0 rgba(30, 20, 36, .45); }
+.bp-tool:active { box-shadow: 0 0 0 var(--px) #1e1424; }
+.bp-toss span { display: none; }
+.bp-equip { padding-top: calc(var(--px) * 12); }
+/* the tag: a small leather tag with a brass eyelet (no paper, no small print) */
+.bp-tag {
+  width: calc(var(--px) * 72); border: 0; border-image: none; padding: calc(var(--px) * 3) calc(var(--px) * 4);
+  background: var(--pk-flap) 0 0 / calc(var(--px) * 96) repeat, #3e2414; color: #fff0d2;
+  box-shadow: 0 0 0 var(--px) #1e1424, inset 0 0 0 var(--px) #865632, inset 0 calc(var(--px) * 2) 0 rgba(242, 220, 174, .12);
+}
+.bp-tag-icon { border-image: none; border: 0; background: rgba(30, 16, 10, .45); box-shadow: inset 0 0 0 var(--px) #1e1424; }
+.bp-tag-head small { color: #dcbf8a; }
+.bp-tag-head b { color: #f8e49a; text-shadow: 0 var(--px) 0 #1e1424; }
+.bp-desc { color: #dcbf8a; }
+.bp-facts { color: #f2dcae; }
+.bp-facts b { font-weight: 400; color: #fff0d2; }
+.bp-trunk-head { grid-template-columns: 1fr auto; }
+.bp-trunk-head .bp-tool { grid-row: auto; }
+@media (min-width: 641px) and (min-height: 501px) { .bp.with-trunk { --inv-side: calc(var(--inv-slot) * 3 + var(--inv-gap) * 2 + var(--px) * 14); } }
+/* the flap's straps end above the pocket bar (the toss hole and the scale stay clear) */
+.bp-strap { bottom: calc(var(--px) * -16); }
+.bp-main { padding-top: calc(var(--px) * 13); }
+.bp-bar { padding-right: calc(var(--px) * 24); }

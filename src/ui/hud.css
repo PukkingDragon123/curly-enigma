@@ -486,3 +486,11 @@ kbd { --kp: var(--px); line-height: calc(var(--px) * 4); }
   border-style: solid; border-width: calc(var(--px) * 2) calc(var(--px) * 4); border-image: var(--h-brassPlate) 2 4 fill / calc(var(--px) * 2) calc(var(--px) * 4) repeat; }
 #ui .qm-way.via .qm-way-d { color: #22311f; }
 #ui .qm-way.edge .qm-way-arrow::after { width: calc(var(--px) * 7); height: calc(var(--px) * 8); background: var(--hs-wayArrow) 0 0 / 100% 100%; clip-path: none; box-shadow: none; image-rendering: pixelated; }
+
+/* ---------- wave 22 restore: the pack's count hangs on the walnut plaque (no paper tag); the held
+   item's name clears the stamina medallion ---------- */
+.pack-tag { color: #fff0d2; text-shadow: 0 var(--px) 0 #1e1424; border-width: calc(var(--px) * 5); border-image: var(--h-plaque) 5 fill / calc(var(--px) * 5) repeat; padding: 0; }
+.pack-tag::before { display: none; }
+.pack.full .pack-tag { color: #fff0d2; border-image-source: var(--h-plaque); background: #8a2a1e; }
+#ui .belt .stam-dock.docked.show { margin-top: calc(var(--px) * 20); }
+#ui.panel-open .belt-label { visibility: hidden; }

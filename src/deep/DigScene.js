@@ -2074,9 +2074,9 @@ export default class DigScene extends Scene {
     this.hudT = 0.25;
     const pl = this.player, st = this.state;
     const depth = Math.max(0, -pl.pos.y);
-    const bio = this.biome ? ' · ' + BIOMES[this.biome].name : '';
     const f = st.bagFill?.();
-    const where = this.floorN ? `<b>${floorName(this.floorN)}</b> · ${Math.floor(depth)} m<br>${layerName(this.floorN)}${bio}` : `<b>${Math.floor(depth)} m</b><br>${ZONES[zoneAt(depth)].name}${bio}`;
+    // (wave 22 restore: two short lines on the plaque, the floor then its depth and layer; no biome)
+    const where = this.floorN ? `<b>${floorName(this.floorN)}</b>${Math.floor(depth)} m · ${layerName(this.floorN)}` : `<b>${Math.floor(depth)} m</b>${ZONES[zoneAt(depth)].name}`;
     this.game.ui.setDepth(`${where}<br>Bag ${f ? `${f.used}/${f.slots}` : `${this.trip}/${st.bagCapacity()}`}`);
     if (this.slotName === 'drill') this.game.ui.setHotbarMeter?.(hotbarOf(this.state).indexOf('drill'), this.drillHeat);
   }

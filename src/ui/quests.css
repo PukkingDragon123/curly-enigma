@@ -173,3 +173,24 @@
 .nb-note.misc .nb-tack { background: var(--a-tackGold) center / 100% 100% no-repeat; }
 .nb-note:hover .nb-tack { animation: nbTack .3s steps(3); }
 @keyframes nbTack { 50% { translate: 0 calc(var(--px) * -1); } }
+
+/* ---------- wave 22 restore: the tracker is one short line on a strip of dark leather under the pack
+   (the poster, its cork and nail, the paper scroll and its rods are gone; the step, its count and
+   where it is stay). Click it for the quest book. ---------- */
+.qt { width: auto; max-width: calc(var(--px) * 84); }
+.qt-roll { padding: 0; color: #fff0d2; transform-origin: 100% 0; }
+.qt-cork, .qt-nail, .qt-scrap, .qt-poster, .qt-twine, .qt-rod, .qt-sheet::before, .qt-sheet::after { display: none; }
+.qt-drop, .qt-swing, .qt-scroll { transform: none !important; rotate: none !important; }
+.qt-scroll { width: auto; margin: 0; filter: drop-shadow(0 var(--px) 0 rgba(30, 20, 36, .5)); }
+.qt-sheet, .qt.idle .qt-sheet { width: auto; max-height: none; background: var(--pk-flap) 0 0 / calc(var(--px) * 96) repeat, #3e2414;
+  box-shadow: inset 0 0 0 var(--px) #1e1424, inset 0 0 0 calc(var(--px) * 2) #865632, inset 0 calc(var(--px) * 3) 0 rgba(242, 220, 174, .1); }
+.qt-sheet-in { display: flex; align-items: center; gap: calc(var(--px) * 3); padding: calc(var(--px) * 2.5) calc(var(--px) * 4); }
+.qt-line { flex: 0 1 auto; min-width: 0; color: #fff0d2; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 var(--px) 0 #1e1424; }
+.qt-text.struck { color: #a08a7a; }
+.qt-tick { top: calc(var(--px) * -2); }
+.qt-prog { flex: none; flex-wrap: nowrap; margin: 0; }
+.qt-n { color: #f8e49a; text-shadow: 0 var(--px) 0 #1e1424; }
+.qt-where { color: #dcbf8a; text-shadow: 0 var(--px) 0 #1e1424; }
+.qt-where.via { color: #a6dcd8; }
+.qt-roll:hover .qt-sheet { filter: brightness(1.12); }
+.qt-roll { margin-top: calc(var(--px) * 4); }

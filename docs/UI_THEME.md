@@ -1,87 +1,64 @@
-# UI theme: Forgeplate (wave 22)
+# UI theme: back to the v30 baseline (wave 22 restore)
 
-Three boards were mocked up with the same kit (`shots/wave22/ui-a/kit-sheet.png`): **A Forgeplate**, B Strata
-(slate, copper, moss) and C Lantern Oak (oak, iron, gold). **A won.** It reads best over the warm voxel world,
-because the dark iron sits back and the brass and ember stand out against it.
+The player rated v30 (commit `1efe91f`, `shots/wave20/hud/after-mine-1920.png`,
+`shots/wave20/icons/backpack_1920x1080.png`) above every rewrite since. The `hudPaint` smooth kit and
+the "Forgeplate" grey kit (`src/ui/kit/`) are gone. The HUD and panels use v30's art again, and we
+improve it with small, careful changes. **We don't reinvent it, and we don't add new themes.**
 
-## The theme (binding)
+## The look (binding)
+- **Leather, brass and walnut pixel art** at one art pixel = one `--px` (3 px at 720p, 4 px at 1080p),
+  hand-drawn maps in `src/ui/hudMaps.js` / `hudSprites.js`, `packArt.js`, `invArt.js`, the master
+  palette `src/ui/palette.js`. Bold, readable shapes; plum outlines; no gradients, glow or blur.
+- **Items** are crisp voxel renders of their 3D models (`src/ui/iconRender.js`, `itemVox.js`) at the
+  size they're shown, and they fill their slot (pocket item = slot − 4 `--px`).
+- **No paper carrying text.** Text sits on leather, brass or a walnut plaque, or floats as a short
+  outlined word (prompts, the held item's name, one callout at a time: `src/gfx/text3d.js`).
+- **Nothing covers the middle of the screen**: HUD in the corners and along the bottom edge only.
+- Same sizes everywhere: pockets, trunk slots and tool sleeves are all 21 `--px`; hotbar loops 28 `--px`.
 
-1. **Materials.** Blackened iron plates are the body. Brass corner caps and iron rivets sit on the frames.
-   Keys are bone keycaps with ink letters. Bars are molten brass in a groove cut into the iron.
-2. **One accent.** Ember (`--k-h`, `--k-g`) means picked, hot or urgent, and nothing else. Gold (`--k-w`)
-   is for money and values. Cream is for text.
-3. **Shapes.** Everything is a nine-slice pixel frame: a square plate, a small chip, a socket, a keycap,
-   a groove. There are no rounded CSS boxes, gradients, glows, blur or soft shadows. The only shadow is
-   one art px of ink.
-4. **Grid.** 1 art px = `--ap` (2 screen px at 1080p, half of `--px`). Every size, gap and offset is a whole
-   number of `--ap`, and images use `image-rendering: pixelated`.
-5. **Sizes.** Item icons are 48 art px in panels and 32 in the hotbar. Glyphs are 32 art px or smaller.
-   Frame tiles are up to 48 art px. HUD objects (the map, the hotbar) are 64–96 art px.
-6. **Palette.** Only the master palette (`src/ui/palette.js`) through the theme letters in `src/ui/kit/pal.js`.
-   Never write a raw hex in kit CSS; use `--k-*`.
-7. **Type.** Tiny5 at `--k-fs-s` (16 px) for labels and `--k-fs` (24 px) for readouts. Jersey 15 at
-   `--k-fs-h` (54 px) for titles only. Text sits on a crafted object (a chip, a plate, a key), never
-   floating in a box.
-8. **Motion.** Quick and bouncy, and in whole art px: pop, press (the face sinks 2 px), bump, shake,
-   drop, ember sparks. Use the `--k-snap` easing and keep each motion between 0.1 and 0.4 s.
-9. **3D.** Items and hero pieces are voxel renders through the shared renderer (`src/ui/iconRender.js`):
-   flat Lambert shading, no MSAA or gloss, snapped to the palette, with a hard 1-art-px plum outline,
-   rendered at exactly the size they are shown.
-10. **Do:** group things into corners with the same margin (`--hm`), and put values on objects (gold on
-    the coin counter, depth on the floor chip). **Don't:** put anything over the screen centre except
-    the reticle, use smooth hand-painted art, repeat the same information twice, or use a CSS border
-    radius or box shadow.
+## Every UI function: keep or cut
+| Function | Where | Verdict | Why |
+|---|---|---|---|
+| Hotbar (9 loops, keys 1–9) | `Belt.js` | keep | what you hold; the core of play |
+| Held item's name over the hotbar | `Belt.js` | keep | brief, tells you what you switched to; hidden while a panel is open; lifted clear of the stamina medallion |
+| Stamina gauge with the mole medallion | `Stamina.js` | keep | stamina ends the day; it only shows when it moves |
+| Gold pouch and counter | `Hud.js` | keep | money is the goal; the only gold readout now |
+| Buff charms | `Hud.js` | keep | shows when food buffs are on and fading |
+| New-day calendar drop | `Hud.js` | keep | a short morning beat, then gone |
+| Minimap (brass porthole) | `Radar.js` | keep | finding your way on mine floors |
+| Depth plaque + plumb | `Hud.js`, `DigScene.hudTick` | keep, shortened | two lines: floor, then "depth · layer"; the biome name is cut |
+| Backpack button + pocket count tag | `Hud.js` | keep | opens the pack; the count is the only pocket readout (it now hangs on a walnut plaque, not a paper tag) |
+| Pack load gauge (mine) | `Hud.js` | keep | a heavy pack slows you |
+| Book button | `Hud.js` | keep | quests, map, skills, index (B); needed on touch |
+| Menu/journal button | `Hud.js` | keep | pause menu (Esc); needed on touch |
+| Quest tracker | `Tracker.js`, `quests.css` | keep, one line | the step, its count and where it is on one leather strip; the wanted poster, cork, nail, paper scroll and rods are cut |
+| Quest waypoint and head marks | `QuestMarks.js` | keep | where to go and who has a quest |
+| Crosshair, target name, hold ring | `Crosshair.js` | keep | aiming and hold-to-dig |
+| Pickup feed, toasts, prompts ("E Work the forge") | `pickupFeed.js`, `UI.js` | keep | short, needed feedback |
+| Key legend | `UI.js` hints | keep | shows when it changes, then rests |
+| **Backpack** | `Backpack.js`, `backpack.css` | | |
+| Pockets grid, hotbar row, drag/drop/split/shift-click | | keep | it's the inventory |
+| Tool rack and gear sleeves | | keep | equip tools and gear |
+| "Tools" / "Gear" column titles | | cut | the ghosted sample in each sleeve says it |
+| Weight scale | | keep | the one load readout in the pack (e2e checks it) |
+| Pocket count "3/48" | | cut | duplicate: the empty pockets and the HUD tag show it |
+| Tidy button | | keep | sort and stack |
+| Toss hole | | keep (label cut) | drop a stack; the hole says it |
+| "Backpack" brass name plate on the flap | | cut | a label nobody needs |
+| Front pockets: Index Book | | cut | duplicate of the HUD book button (B) |
+| Front pockets: coin pouch | | cut | duplicate of the HUD gold |
+| Front pockets: Surface Ticket savings jar | | cut | duplicate of the main quest (book) |
+| Front pockets: calendar + "Burlap Sack, 48 pockets" | | cut | duplicate readouts |
+| Front pockets: Snacks | | cut | food is in the pockets; eat from its tag |
+| Pockets / Trunk tabs | | cut | the trunk sits beside the pack at home when it holds something |
+| Trunk (home) | | keep | storage; its "whatever didn't fit…" line is cut |
+| Paper item tag | | changed | now a small leather tag: name, quality, value or energy, and the actions (Eat, To belt/pack, Split, Toss); the description and small print (stack size, kg each) are cut |
+| Hover tooltip | | keep | name, count, quality, value |
+| Sewn row with "unlock: next bag" | | keep | shows the next upgrade |
+| **Removed code** | | | |
+| `src/ui/kit/` (Forgeplate), `hudPaint`/`hudPieces`/`hudSkin` | | cut | unused after the restore |
+| `scripts/kit-sheet.mjs` | | cut | it only drew the kit |
 
-## The kit (`src/ui/kit/`): how agent B uses it
-
-| File | What |
-|---|---|
-| `pal.js` | Semantic colour letters (`K` ink, `0`–`5` iron dark→light, `t`–`x` brass, `e`–`i` ember, `c` cream, …), `THEMES`, `themeCSS()` → `--k-*` vars |
-| `art.js` | Every hand-authored map: frames (PLATE, CHIP, SLOT, BTN, TAB, TIP, BADGE, KEY, TROUGH, TRACK, THUMB, RULE), fills, glyphs (ICON_PACK/BOOK/MENU, COIN, ICON_STAIRS, ICON_QUEST, NORTH, MOUSE, WAYPOINT, SPARK, TICK, ARROW_N/NE), minimap MARKs, RETICLE |
-| `pixmap.js` | `pix`, `paint`, `pixURL(name, map)` (cached), `swap(map, {a:'b'})`, `flipX/Y`, `crop`, `hcat`, `htile` |
-| `kit.js` | `installKit()` (publishes `--k-f-<frame>` border images on `:root`; Hud.js calls it), `K.*` builders, `art(name)`, `arrow8(k)` |
-| `kit.css` | All `.k-*` classes |
-| `motion.js` | `pop`, `press`, `bump`, `shake`, `drop`, `out`, `sparks`, `countUp` |
-| `vox.js` | Voxel hero pieces: `coinStack(px)`, `whenReady(fn)` |
-| `hud.css` | The HUD layout (an example of the kit in use) |
-| `sheet.js` + `scripts/kit-sheet.mjs` | The kit sheet / mockup boards: `node scripts/kit-sheet.mjs [out.png]` |
-
-Builders (each returns a DOM node unless noted):
-- `K.plate(kids)` is a riveted iron plate (panel body, 8 art px rim). `K.chip(kids)` is a small plate (4 px rim). Add the class `hot` for an ember rim or `brass` for a brass rim.
-- `K.btn({ label, icon, key, kind:'hot', onClick })` has idle, hover, press and disabled states built in (`:disabled` or `.off`).
-- `K.slot({ img, n, key, hot })` is an iron socket (`--slot` in art px, 40 by default). It wears `K.badge(n)` as the count tag.
-- `K.bar({ v, kind:'stam'|'hunger'|'injury'|'ghost'|'low' })` returns `{ el, set(v) }`. `K.tabs(names, onPick)` returns `{ el, pick(i) }`.
-- `K.tip(html)`, `K.key('E')`, `K.prompt('E', 'Use')`, `K.scroll(node)`, `K.rule()`, `K.icon('pack')` (a glyph at its own size).
-- Every `<kbd>` in the game already wears the bone keycap.
-- Items: `iconSized(key, px)` from `src/ui/iconRender.js`, with px = art px × `--ap` × devicePixelRatio. It returns a crisp render at that exact size.
-- New art goes in `art.js` as a map (rows of letters, all the same length). Check it renders with the kit sheet.
-
-## The HUD (`src/ui/Hud.js`, `kit/hud.css`)
-
-- Top-left: the money (a voxel coin stack and a brass counter), the food buffs, and the day chip.
-- Top-right column: the minimap, the floor/depth chip, and the quest card.
-- Bottom-centre: the hotbar (9 sockets on an iron rail), with stamina (the mole's face chip and the groove) above its left end.
-- Bottom-right: the book, pack and menu buttons with their keycaps, the pack's count badge and its load bar.
-- Bottom-left: the hint keys and the pickup feed.
-- Centre: only the reticle and its label. Prompts sit above the hotbar. Toasts are top-centre chips.
-
-The old charms row was removed because BuffStrip already shows the buffs. The deleted files are `hudPaint.js`, `hudPieces.js`, `hudSkin.js`, `hudSkin.css`, `src/ui/hud.css`, `stamina.css` and `pickupFeed.css`.
-
-## Low-res asset audit (art drawn at `--px`, i.e. 4 screen px per art px, or smooth/painted)
-
-| Asset (module) | Where it shows | Status |
-|---|---|---|
-| hudPaint / hudPieces / hudSkin (smooth painted) | the whole old HUD | **deleted, replaced by the kit** |
-| hudSprites/hudMaps HS: reticle, tri, fleur, radar ring/glass, coin, mouse, seal, charm, calendar, wayArrow | crosshair, radar, look card, toasts, pickup feed | **remade (A)**: kit RETICLE, MARK, NORTH, MOUSE, coin stack, TICK, WAYPOINT |
-| staminaArt trough/medallion | stamina | **remade (A)**: kit TROUGH + FILL. Only `pk()` is still used, by the eyelid veil |
-| questPoster + posterPics (poster, cork, nail, scroll, pips, arrows) | HUD quest tracker | **HUD remade (A)** as a kit card; the poster art is left for the quest book (**B**) |
-| deepArt RADAR/DSPR (radar ring, reticles, tri) | DigScene tutorial `say()` icons, Onboard, TouchControls, forge/ui | **B** (Onboard/tutor icons) |
-| PixelArt.js flat 24 px icons | skills, buffs and abstract things (items are voxel now) | **B** (buff icons in `.fb-buff` are 16 art px, OK for now) |
-| uiSprites SPR (seal, tack, coins, buckle, tap, knob, chain, twine, stamp, sayTail, pouch) | UI.js css vars for panels, prompt-tap (touch), Backpack/Upgrades pouch, ShopUI | **B** |
-| ShopUI `HS.coin` price tags | shop | **B**: use `K.icon('coin')` |
-| uiArt frames, panelArt, packArt, invArt, invGrid pockets | backpack, chests, trunk, every panel | **B**: K.plate / K.slot / K.badge |
-| bookArt, tomeArt, skillArt/skillIcons/skillChrome, craftArt, dialogArt, Convo/choices, letters, lore | book, journal, pause, skill map, dialogue, letters | **B** |
-| touchArt (TouchControls) | phone controls | B / later |
-| deep/gather/hud.js (gathering minigame gauges, code-drawn) | in-world gathering | **B** (in-world prompt in the old style) |
-| npcFace portraits | toasts, journal, quest talk | **B** (dialogue portraits) |
-| Onboard mouseSprite / tutor callouts | tutorial | **B** |
+## Checking
+`node scripts/hud-shots.mjs <dir> 1920x1080 [home|pack|mine]` takes the home HUD, the backpack and the
+mine HUD. The v30 vs. now shots are in `shots/wave22/restore/` (`v30/`, `now/`, `side-*.png`).
