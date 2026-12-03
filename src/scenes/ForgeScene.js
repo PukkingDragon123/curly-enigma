@@ -1,9 +1,10 @@
 // The forge in first person: you stand in the smithy (walk it with FPSRig + BoxWorld), and the
 // work itself happens with your own paws: the left paw holds the tongs, the right pumps the
-// bellows pull or swings the hammer onto the spot you aim at. Activities live in src/forge/
-// (smelt.js, forging.js, parts.js: forge pieces such as your first pick); this scene owns the room, the first-person view (walking, or "docked"
-// at a station with a gentle look-around), the fire/bellows simulation, particles, the paws,
-// input routing and menus. Entered with goto('forge', { from: 'home' | 'town' }); leaves to `from`.
+// bellows pull or swings the hammer onto the spot you aim at. You pick what to make off the
+// pattern board on the west wall (src/forge/patternBoard.js); the making itself is one CraftRun
+// (src/forge/craft.js: crucible, bellows, mould, anvil, quench barrel). This scene owns the room,
+// the first-person view (walking, or "docked" at a station with a gentle look-around), the
+// fire/bellows simulation, particles, the paws and input routing. Entered with goto('forge', { from: 'home' | 'town' }); leaves to `from`.
 import * as THREE from 'three';
 import { Scene } from '../core/Scene.js';
 import { clamp, lerp, el } from '../core/util.js';
@@ -211,7 +212,7 @@ export default class ForgeScene extends Scene {
     const af = W.anvilFace;
     rig.add({ box: [af.x - 0.2, 0.1, af.z - 0.75, af.x + 0.2, af.y + 0.08, af.z + 0.45], label: 'Forge', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open('arms'); } });
     const bp = this.board.group.position;
-    rig.add({ box: [bp.x - 0.45, bp.y - 0.34, 0, bp.x + 0.45, bp.y + 0.34, 0.25], label: 'Patterns', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open(); } });
+    rig.add({ box: [0, bp.y - 0.36, bp.z - 0.5, 0.3, bp.y + 0.36, bp.z + 0.5], label: 'Patterns', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open(); } });
     const d = W.doorPos;
     rig.add({ box: [d.x - 0.4, 0, d.z - 0.12, d.x + 0.4, 1.25, d.z + 0.12], label: this.from === 'town' ? 'To town' : 'Home', enabled: free, action: () => this.leave() });
     rig.add({ x: W.barrelTop.x, y: W.barrelTop.y, z: W.barrelTop.z, r: 0.26, label: 'Barrel', enabled: free, action: () => {

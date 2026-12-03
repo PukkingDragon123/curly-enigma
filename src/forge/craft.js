@@ -25,7 +25,7 @@ import { S, MS } from './world.js';
 import { glowColor, glowAmount, glowHex } from './blackbody.js';
 import { Seq, ease, arcPoint } from './fx.js';
 import { WorkPiece, CastMould } from './workPiece.js';
-import { itemObject, paintedPlane, paintDial, paintStrip, paintTag, glowDisc, closingRing, needleMesh, repaint } from './craftKit.js';
+import { itemObject, voxDial, voxPlaque, voxTag, voxSpot, voxRing } from './craftKit.js';
 import { takeFor, refundFor, giveFor, forgeBook, AMBIENT } from './recipes.js';
 import { quickSmelt } from './smelt.js';
 
@@ -66,20 +66,16 @@ export class CraftRun {
     sc.tool('smith');
     // the crucible, in the coals
     this.cru = makeCrucible(this.m.color);
-    this.cru.group.scale.setScalar(S * 0.55);
+    this.cru.group.scale.setScalar(S * 0.32);
     this.cru.group.position.copy(sc.W.firePos).add(_v.set(-0.02, -0.03, 0.03));
     this.add(this.cru.group);
     for (const c of this.cru.chunks) c.visible = false;
     this.cru.melt.visible = false;
     // the pyrometer on the hearth's front corner, facing the smith
     const fp = sc.W.firePos;
-    this.dial = paintDial(pat.band, this.maxT);
-    this.dialFace = paintedPlane(this.dial.cv, 0.13, 0.13);
-    this.dialRoot = new THREE.Group();
-    this.dialRoot.add(this.dialFace);
-    this.needle = needleMesh(0.046);
-    this.needle.position.z = 0.004;
-    this.dialRoot.add(this.needle);
+    this.dial = voxDial(pat.band, this.maxT);
+    this.dialRoot = this.dial.group;
+    this.needle = this.dial.needle;
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.012), new THREE.MeshLambertMaterial({ color: 0x2a2428 }));
     bracket.position.set(0, -0.09, -0.01);
     this.dialRoot.add(bracket);
@@ -111,6 +107,7 @@ export class CraftRun {
     for (const o of this.objs) { o.parent?.remove(o); o.traverse?.((x) => { if (x.isMesh && !x.geometry.userData.shared && x !== this.mould?.fill) x.geometry.dispose?.(); }); }
     this.piece?.dispose();
     this.mould?.dispose();
+    this.ringV?.dispose();
     sc.W.mold.group.visible = true;
     sc.W.mold.fill.visible = false;
     sc.pumpAllowed = false;
@@ -166,6 +163,7 @@ export class CraftRun {
   go(step) {
     this.step = step;
     this.stepT = 0;
+    this.autoPress = false;
     const fn = this['enter_' + step];
     if (fn) fn.call(this);
     const L = this.scene.lesson;
@@ -252,6 +250,7 @@ export class CraftRun {
   enter_melt() {
     const sc = this.scene;
     sc.pumpAllowed = true;
+    if (sc.flames) sc.flames.keepClear = { x: this.cru.group.position.x, w: 0.07 };
     sc.paws.set('R', { mode: 'pull' });
     sc.paws.set('L', { mode: 'low' });
   }
@@ -303,19 +302,28 @@ export class CraftRun {
     this.busy = true;
     const g = this.cru.group;
     const p0 = g.position.clone();
-    const over = this.mouldTop().add(_v.set(0.05, 0.11, 0.06));
+    const over = this.pourAt().add(_v.set(0, 0.1, 0.07));
     this.overPos = over;
-    sc.paws.set('L', { mode: 'tongs', at: () => this.cru.group.localToWorld(_v2.set(-0.12, 0.42, 0)) });
+    sc.paws.set('L', { mode: 'tongs', at: () => this.cru.group.localToWorld(_v2.set(-0.28, 0.44, 0)) });
+    if (sc.flames) sc.flames.keepClear = null;
     this.game.audio.play('whoosh');
     sc.particles.coalBurst(p0, 10, 0.6, 0.15);
     this.seq.add(0.7, (k) => { arcPoint(p0, over, 0.12, ease.inOut(k), g.position); g.rotation.y = k * 0.6; }).call(() => { this.busy = false; });
     // the stream of metal from the spout
     const sm = new THREE.MeshBasicMaterial({ color: 0xffb050 });
-    this.stream = this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.006, 1, 8, 1, true), sm));
+    this.stream = this.add(new THREE.Mesh(new THREE.BoxGeometry(0.009, 1, 0.009), sm));
     this.stream.visible = false;
   }
 
-  spout(out) { return this.cru.group.localToWorld(out.set(0.55, 0.42, 0)); }
+  spout(out) { this.cru.group.updateMatrixWorld(true); return this.cru.group.localToWorld(out.set(0.32, 0.46, 0)); }
+
+  /** Where the metal goes in: the mould's sprue end (or the ingot mould's middle). */
+  pourAt() {
+    if (!this.mould) return this.mouldTop();
+    const M = this.mould.group;
+    M.updateMatrixWorld(true);
+    return M.localToWorld(new THREE.Vector3(this.piece.ext.x0 + 0.01, this.mould.top, 0));
+  }
 
   update_pour(dt) {
     if (this.busy) return;
@@ -323,6 +331,9 @@ export class CraftRun {
     const want = this.held() && !this.poured ? 1 : 0;
     this.tilt += (want - this.tilt) * Math.min(1, dt * 7);
     g.rotation.z = -this.tilt * 1.15;
+    // the lip stays over the sprue as it tips (it pivots on its spout, as a crucible does)
+    const want0 = this.pourAt().add(_v2.set(0, 0.035 + (1 - this.tilt) * 0.03, 0));
+    g.position.add(want0.sub(this.spout(_v)));
     const flow = clamp((this.tilt - 0.35) / 0.65, 0, 1);
     if (flow > 0 && !this.poured) {
       this.fill += flow * dt / 1.5;
@@ -330,7 +341,7 @@ export class CraftRun {
       if (Math.random() < dt * 20) sc.particles.sparks(this.mouldTop(), 2, 0.25);
     } else if (this.pourLoop) { this.pourLoop.stop(); this.pourLoop = null; }
     // the stream, from the spout to the surface of the melt
-    const a = this.spout(_v), b = this.mouldTop().add(_v2.set(0, -0.004, 0));
+    const a = this.spout(_v), b = this.pourAt().add(_v2.set(0, -0.004, 0));
     this.stream.visible = flow > 0.02 && !this.poured;
     if (this.stream.visible) {
       const len = a.distanceTo(b);
@@ -430,8 +441,9 @@ export class CraftRun {
     // the order the blows go along the work: from the far end back toward the tongs, a zigzag
     const n = this.need;
     this.order = Array.from({ length: n }, (_, i) => 1 - (i + 0.5) / n).map((u, i) => clamp(u + (i % 2 ? 0.04 : -0.04), 0.06, 0.94));
-    this.spotDisc = this.add(glowDisc());
-    this.ring = this.add(closingRing());
+    this.spotDisc = this.add(voxSpot());
+    this.ringV = voxRing();
+    this.ring = this.add(this.ringV.mesh);
     this.spotDisc.visible = this.ring.visible = false;
     this.misses = 0;
     this.nextSpot(0.85);
@@ -474,9 +486,9 @@ export class CraftRun {
     const r0 = 0.012; // the spot's radius (m)
     const ringR = r0 * (1 + 3.2 * (1 - k));
     this.spotDisc.position.copy(pos).add(_v2.set(0, 0.002, 0));
-    this.spotDisc.scale.setScalar(r0 * 2.6 * (1 + Math.sin(this.t * 14) * 0.08));
+    this.spotDisc.scale.setScalar(0.0032 * (1 + Math.sin(this.t * 14) * 0.08));
     this.ring.position.copy(this.spotDisc.position);
-    this.ring.scale.setScalar(Math.max(0.0005, ringR));
+    this.ringV.setR(Math.max(0.0005, ringR));
     const d = Math.abs(1 + 3.2 * (1 - k) - 1);
     this.ring.material.color.setHex(d < 0.3 ? 0xfff6a0 : d < 0.75 ? 0xc8ffb0 : 0xffffff);
     this.ring.material.opacity = clamp(k * 3, 0, 1);
@@ -509,8 +521,12 @@ export class CraftRun {
     sc.particles.sparks(pos, Math.round(6 + q * 12), power * 0.8);
     if (kind !== 'poor') sc.particles.scaleFlakes(pos, 5, 0.4);
     this.game.audio.play('clang', { pitch: 0.92 + Math.random() * 0.12 + (kind === 'perfect' ? 0.1 : 0), vol: 0.75 + q * 0.25 });
-    const w = WORDS[kind];
-    sc.pop(w[0], pos.clone().add(_v.set(0, 0.06, 0)), w[1], kind === 'perfect' ? 1 : 0.8);
+    // the word only when it changes (or every other blow of a perfect streak), so words don't pile up
+    const w = WORDS[kind], b = this.blows;
+    let run = 0;
+    for (let i = b.length - 1; i >= 0 && b[i].kind === kind; i--) run++;
+    const word = run === 1 ? w[0] : kind === 'perfect' && run % 2 === 1 ? `x${run}!` : null;
+    sc.pop(word, pos.clone().add(_v.set(0, 0.06, 0)), w[1], kind === 'perfect' ? 1 : 0.8);
     this.st.useEnergy?.(0.35 / Math.max(1, this.st.skill?.('stamina') || 1));
     this.scene.lesson?.event?.('strike', { ev: { kind: 'work', crack: false }, gain: kind === 'poor' ? -0.04 : 0.05, run: this });
   }
@@ -536,15 +552,13 @@ export class CraftRun {
     const band = this.quenchBand();
     this.qRange = [band[1] + 240, Math.max(AMBIENT + 120, band[0] - 240)];
     this.qT = this.qRange[0];
-    const strip = paintStrip(band, this.qRange);
-    this.stripU = strip.u;
     // the temper plaque, nailed to the barrel's rim, facing you; an iron pointer slides along it
-    this.plaque = this.add(paintedPlane(strip.cv, 0.2, 0.06));
+    this.pq = voxPlaque(band, this.qRange);
+    this.stripU = this.pq.u;
+    this.plaque = this.add(this.pq.group);
     const bt = W.barrelTop;
     this.plaque.position.set(bt.x + 0.25, bt.y + 0.06, bt.z - 0.02);
     this.plaque.lookAt(W.docks.barrel.eye);
-    this.pointer = this.add(new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.02, 4), new THREE.MeshLambertMaterial({ color: 0x1e1a1e })));
-    this.pointer.rotation.order = 'YXZ';
     this.busy = true;
     const g = this.piece.group, p0 = g.position.clone(), q0 = g.quaternion.clone();
     const hang = bt.clone().add(_v.set(0.04, 0.12, 0));
@@ -558,10 +572,7 @@ export class CraftRun {
     const sc = this.scene;
     // the pointer follows the work's heat along the plaque
     const u = clamp(this.stripU(this.qT), 0.06, 0.94);
-    this.plaque.updateMatrixWorld(true);
-    this.pointer.position.copy(this.plaque.localToWorld(_v.set((u - 0.5) * 0.2, 0.036, 0.004)));
-    this.pointer.quaternion.copy(this.plaque.quaternion);
-    this.pointer.rotateZ(Math.PI);
+    this.pq.setU(u);
     this.piece.setHeat(this.qT);
     sc.workSrc = { pos: this.piece.group.position, T: this.qT };
     if (this.busy || this.plunged) return;
@@ -625,16 +636,21 @@ export class CraftRun {
     for (const o of [this.piece?.group, this.ingot]) if (o) o.visible = false;
     this.spotDisc && (this.spotDisc.visible = false);
     this.ring && (this.ring.visible = false);
-    const size = this.pat.kind === 'smelt' ? 0.1 : this.pat.kind === 'piece' ? 0.15 : 0.2;
-    this.show = this.add(itemObject(r.key.startsWith('w.') ? r.key : r.key, size, { center: true, unique: true }));
-    this.tag = this.add(paintedPlane(paintTag(r.grade, r.score), 0.05, 0.069, { side: THREE.DoubleSide }));
+    const size = this.pat.kind === 'smelt' ? 0.13 : this.pat.kind === 'piece' ? 0.22 : 0.27;
+    this.show = this.add(new THREE.Group());
+    const it = itemObject(r.key, size, { center: true, unique: true });
+    if (it.userData.orient !== 'stand') it.rotation.set(Math.PI / 2 - 0.25, 0, 0.7);
+    this.show.add(it);
+    this.show.userData.ext = it.userData.ext;
+    this.tag = this.add(new THREE.Group());
+    this.tag.add(voxTag(r.grade, r.score));
     sc.dock('reveal', { dur: 0.8 });
     sc.freezeLook = true;
     sc.paws.set('L', { mode: 'low' });
     sc.paws.set('R', { mode: 'low' });
     this.savedPost = { vignette: sc.post.vignette, brightness: sc.post.brightness };
     sc.post.vignette = 0.55;
-    const pos = sc.W.docks.reveal.eye.clone().lerp(sc.W.docks.reveal.look, 0.32);
+    const D = sc.W.docks.reveal, pos = D.eye.clone().add(D.look.clone().sub(D.eye).normalize().multiplyScalar(0.42)).add(_v.set(0, -0.02, 0));
     this.revealPos = pos;
     this.show.position.copy(pos).add(_v.set(0, -0.3, 0));
     this.game.audio.play(r.score >= 80 ? 'perfect' : 'success');
@@ -652,10 +668,10 @@ export class CraftRun {
     const sc = this.scene, k = clamp(this.stepT / 0.7, 0, 1);
     const p = this.show.position;
     p.lerp(this.revealPos, 1 - Math.exp(-dt * 6));
-    this.show.rotation.set(0.25, this.t * 0.7, Math.sin(this.t * 0.9) * 0.08);
+    this.show.rotation.set(0.1, Math.sin(this.t * 0.6) * 0.6, Math.sin(this.t * 0.9) * 0.05);
     const cam = sc.camera;
     const right = _v.setFromMatrixColumn(cam.matrixWorld, 0);
-    this.tag.position.copy(p).addScaledVector(right, 0.075 + this.show.userData.ext[0] * 0.15).add(_v2.set(0, -0.025 + Math.sin(this.t * 1.7) * 0.004, 0));
+    this.tag.position.copy(p).addScaledVector(right, 0.06 + this.show.userData.ext[0] * 0.3).add(_v2.set(0, -0.025 + Math.sin(this.t * 1.7) * 0.004, 0));
     this.tag.quaternion.copy(cam.quaternion);
     this.tag.rotateZ(Math.sin(this.t * 1.3) * 0.12);
     this.tag.scale.setScalar(ease.out(k));
@@ -734,4 +750,4 @@ export class CraftRun {
   }
 }
 
-void pick; void MS; void repaint;
+void pick; void MS;

@@ -9,10 +9,10 @@
 //                                .spot(u, out) (top of the metal at u 0..1 along x, local) .grip(out)
 //   new CastMould(piece)         .group .setFill(k, T) .top (local y of the sand)
 import * as THREE from 'three';
-import { itemGeo, canvasTexture } from './craftKit.js';
+import { itemGeo } from './craftKit.js';
+import { Vox, mix, h3 } from '../gfx/char/vox.js';
 import { voxelMaterial, setOutline } from '../gfx/Voxel.js';
 import { applyHeat, glowColor } from './blackbody.js';
-import { surface, fill, bevel, outline, rr, WOOD, rng } from '../ui/hudPaint.js';
 import { pickHeadGeo } from '../fps/viewmodel/fineTools.js';
 
 const BINS = 24;
@@ -160,67 +160,73 @@ export class WorkPiece {
   dispose() { this.geo.dispose(); this.mat.dispose(); }
 }
 
-/** The sand mould for a piece: a pine frame of packed black sand, the piece's outline cut in it. */
+/**
+ * The sand mould for a piece, in voxels: a pine frame of packed black sand with the piece's outline
+ * (the rough cast seen from above) cut into it, a pour sprue at the near end, the cavity's floor
+ * scorched black. The melt (the rough cast itself, glowing) rises in it to the brim.
+ */
 export class CastMould {
   constructor(piece) {
-    const e = piece.ext, pad = 0.035;
-    const W = e.x + pad * 2, D = e.z + pad * 2, H = 0.05;
-    this.W = W; this.D = D; this.H = H;
-    this.group = new THREE.Group();
-    // the sand face: painted from the model's top view
-    const PX = 900; // canvas px per m
-    const cw = Math.round(W * PX), ch = Math.round(D * PX);
-    const { cv, g } = surface(cw, ch, 1);
-    const R = rng(31);
-    g.fillStyle = '#2a2024'; g.fillRect(0, 0, cw, ch);
-    for (let i = 0; i < (cw * ch) / 7; i++) {
-      const t = R();
-      g.fillStyle = t < 0.4 ? 'rgba(70,56,52,.7)' : t < 0.7 ? 'rgba(20,14,16,.6)' : t < 0.95 ? 'rgba(98,80,70,.5)' : 'rgba(150,120,90,.5)';
-      g.fillRect(R() * cw, R() * ch, 1 + R() * 1.6, 1 + R() * 1.6);
-    }
-    // the cavity: every triangle of the rough cast seen from above (cut through: the melt shows in it)
-    const P = piece.geo.attributes.position.array, I = piece.geo.index.array;
+    const e = piece.ext, pad = 0.035, VS = 0.004;
     piece.geo.computeBoundingBox();
     const rb = piece.geo.boundingBox;
-    const tx = (x) => (x + W / 2) * PX, tz = (z) => (z + D / 2) * PX;
-    const cav = new Path2D();
+    const nx = Math.ceil((e.x + pad * 2) / VS / 2) * 2, nz = Math.ceil((e.z + pad * 2) / VS / 2) * 2, NH = 12, F = 3;
+    const W = nx * VS, D = nz * VS, H = NH * VS;
+    this.W = W; this.D = D; this.H = H;
+    this.group = new THREE.Group();
+    // the cavity: every triangle of the rough cast, from above, rasterized to the sand's cells
+    const mask = new Uint8Array(nx * nz);
+    const P = piece.geo.attributes.position.array, I = piece.geo.index.array;
+    const cx = (x) => x / VS + nx / 2, cz = (z) => z / VS + nz / 2;
     for (let t = 0; t < I.length; t += 3) {
       const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
-      cav.moveTo(tx(P[a]), tz(P[a + 2])); cav.lineTo(tx(P[b]), tz(P[b + 2])); cav.lineTo(tx(P[c]), tz(P[c + 2])); cav.closePath();
+      const ax = cx(P[a]), az = cz(P[a + 2]), bx = cx(P[b]), bz = cz(P[b + 2]), qx = cx(P[c]), qz = cz(P[c + 2]);
+      const ar = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+      if (Math.abs(ar) < 1e-9) continue;
+      for (let z = Math.max(0, Math.floor(Math.min(az, bz, qz))); z <= Math.min(nz - 1, Math.floor(Math.max(az, bz, qz))); z++) {
+        for (let x = Math.max(0, Math.floor(Math.min(ax, bx, qx))); x <= Math.min(nx - 1, Math.floor(Math.max(ax, bx, qx))); x++) {
+          const px = x + 0.5, pz = z + 0.5;
+          const w0 = ((bx - px) * (qz - pz) - (bz - pz) * (qx - px)) / ar, w1 = ((qx - px) * (az - pz) - (qz - pz) * (ax - px)) / ar;
+          if (w0 >= -0.02 && w1 >= -0.02 && w0 + w1 <= 1.02) mask[x + z * nx] = 1;
+        }
+      }
     }
-    g.lineWidth = 7; g.strokeStyle = 'rgba(120,98,84,.9)'; g.stroke(cav); // packed sand lip
-    g.lineWidth = 2; g.strokeStyle = 'rgba(210,180,140,.55)'; g.stroke(cav);
-    g.save(); g.globalCompositeOperation = 'destination-out'; g.fill(cav); g.restore();
-    // a pour sprue at the near end
-    g.fillStyle = '#100a0c'; g.beginPath(); g.ellipse(tx(e.x0) - 10, tz(0), 9, 7, 0, 0, Math.PI * 2); g.fill();
-    g.lineWidth = 3; g.strokeStyle = 'rgba(120,98,84,.85)'; g.stroke();
-    const sand = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: canvasTexture(cv), alphaTest: 0.5 }));
-    sand.rotation.x = -Math.PI / 2;
-    sand.position.y = H;
+    const dC = Math.max(1, Math.min(NH - 1, Math.round(rb.max.y / VS)));
+    const sx = Math.max(1, Math.floor(cx(e.x0)) - 4), sz = nz >> 1; // the sprue
+    const inSprue = (x, z) => Math.hypot(x - sx, z - sz) < 2.3;
+    const near = (x, z) => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (mask[x + dx + (z + dz) * nx]) return true; return false; };
+    const v = new Vox(-F, nx + F, 0, NH + 1, -F, nz + F);
+    for (let z = -F; z < nz + F; z++) for (let x = -F; x < nx + F; x++) {
+      const frame = x < 0 || z < 0 || x >= nx || z >= nz;
+      if (frame) {
+        // pine boards: grain along their length, a lit top, dowel ends at the corners
+        const along = x < 0 || x >= nx ? z : x;
+        for (let y = 0; y <= NH; y++) {
+          const g = Math.sin(along * 0.5 + y * 1.3 + (x < 0 ? 1 : 2)) * 0.5 + 0.5;
+          let col = mix(0x9a6638, g > 0.75 ? 0x6a4022 : 0xc08a56, Math.abs(g - 0.5) * 0.5);
+          if (y === NH) col = mix(col, 0xffe0b0, 0.15);
+          if ((x < 0 || x >= nx) && (z < 0 || z >= nz) && y === NH) col = 0x5a3420;
+          v.set(x, y, z, col);
+        }
+        continue;
+      }
+      const cav = mask[x + z * nx], spr = inSprue(x, z);
+      for (let y = 0; y < NH; y++) {
+        const r = h3(x, y, z, 31);
+        let col = r < 0.4 ? 0x463834 : r < 0.7 ? 0x221a1c : r < 0.95 ? 0x5a4a42 : 0x8a7260;
+        if ((cav && y >= NH - dC) || (spr && y >= NH - dC - 1)) continue;
+        if ((cav && y === NH - dC - 1) || (spr && y === NH - dC - 2)) col = mix(0x160e10, 0x2a1810, r * 0.5); // scorched floor
+        else if (y === NH - 1 && near(x, z)) col = mix(0x786254, 0xb09070, r * 0.4); // the packed lip
+        v.set(x, y, z, col);
+      }
+    }
+    const sand = new THREE.Mesh(v.geometry(true, [0, 0, 0]), voxelMaterial('toon'));
+    sand.scale.setScalar(VS);
+    sand.position.set(-W / 2, 0, -D / 2);
+    setOutline(sand, true);
     this.group.add(sand);
-    // the frame: four pine boards, painted with grain and dowel ends
-    const board = (w, h, seed) => {
-      const s = surface(Math.round(w * 600), Math.round(h * 600), 1);
-      const p = rr(0, 0, s.w, s.h, 3, 0.5, seed);
-      fill(s.g, p, { ...WOOD, lt: '#c08a56', mid: '#9a6638', dk: '#6a4022' }, { x: 0, y: 0, w: s.w, h: s.h }, seed, { vert: false });
-      bevel(s.g, p, 2); outline(s.g, p, 2.4);
-      return new THREE.MeshLambertMaterial({ map: canvasTexture(s.cv) });
-    };
-    const T = 0.016;
-    const mk = (w, d, x, z, seed) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, H + 0.006, d), board(Math.max(w, d), H + 0.006, seed));
-      m.position.set(x, (H + 0.006) / 2, z);
-      setOutline(m, true);
-      this.group.add(m);
-    };
-    mk(W + T * 2, T, 0, D / 2 + T / 2, 3); mk(W + T * 2, T, 0, -D / 2 - T / 2, 4);
-    mk(T, D, W / 2 + T / 2, 0, 5); mk(T, D, -W / 2 - T / 2, 0, 6);
-    // the cavity's floor, scorched black, as deep as the cast is thick
-    this.depth = Math.min(H - 0.004, rb.max.y);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ color: 0x160e10 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = H - this.depth - 0.001;
-    this.group.add(floor);
+    this.sand = sand;
+    this.depth = dC * VS;
     // the melt in the mould: the rough cast itself, glowing, rising to the brim
     this.fillMat = new THREE.MeshBasicMaterial({ color: 0xff9a40, vertexColors: true });
     this.fill = new THREE.Mesh(piece.geo, this.fillMat);
@@ -242,7 +248,7 @@ export class CastMould {
   }
 
   dispose() {
-    this.group.traverse((o) => { if (o.isMesh && o !== this.fill) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } });
+    this.sand.geometry.dispose();
     this.fillMat.dispose();
   }
 }

@@ -1,6 +1,7 @@
-// The kitchen at home. Pick 1–4 ingredients from the pantry, then cook them in first person
-// (the mole's own paws, Cooking-Mama style) through the recipe's minigame steps (src/cooking/steps:
-// chop crack stir season fry pour knead plate simmer flip grate roll bake mash), and see what comes
+// The kitchen at home. Pick 1–4 ingredients off the pantry cupboard, ring the bell, then cook them in
+// first person (the mole's own paws, Cooking-Mama style): a prep step on the board, the pot or the pan
+// on the range, plating (quickSteps; the minigames in src/cooking/steps), then eat it at the counter.
+// Everything you read or press is a voxel thing in the kitchen (src/cooking/counter.js). See what comes
 // out. Unknown combos make Mystery Mush. Recipes are recorded in the Index Book when first cooked.
 // The score is the steps' average helped by the ingredients' quality; it becomes the dish's quality
 // (which stretches its buff). Emits act { type: 'cook', dish, score }.
@@ -11,7 +12,8 @@ import { Scene, disposeObject } from '../core/Scene.js';
 import { Kitchen, SPOTS, BOARD_TOP } from '../cooking/kitchen.js';
 import { Paws } from '../cooking/paws.js';
 import { Particles, sparkle, puff, steam } from '../cooking/fx.js';
-import { CookUI, gradeOf, STEP_LABEL } from '../cooking/ui.js';
+import { gradeOf, STEP_LABEL } from '../cooking/ui.js';
+import { KitchenUI } from '../cooking/counter.js';
 import { stepIcon } from '../cooking/stepArt.js';
 import { Contents, VESSEL } from '../cooking/vessels.js';
 import { makeStep } from '../cooking/steps/index.js';
@@ -37,7 +39,7 @@ const CAM = {
   pot: { off: [0, 1.62, 1.3], look: [0, 0.18, -0.16] },
   pan: { off: [0, 1.5, 1.3], look: [0, 0.06, -0.2] },
   oven: { off: [0.05, 1.15, 1.85], look: [0, 0.26, -0.2] },
-  pantry: { at: 'board', off: [0.6, 1.6, 2.15], look: [0.6, 0.36, -0.6] },
+  pantry: { at: 'board', off: [-0.7, 1.25, 2.0], look: [-0.75, 0.8, -0.8] },
   result: { at: 'plate', off: [-0.45, 1.45, 1.75], look: [-0.45, 0.24, -0.25] },
 };
 
@@ -73,7 +75,7 @@ export default class CookingScene extends Scene {
     this.paws = new Paws(this.scene);
     this.fx = new Particles(this.scene);
     this.contents = new Contents(this.kitchen);
-    this.ui = new CookUI(this.game);
+    this.ui = new KitchenUI(this); // (wave 22: the pantry, the ticket, the gauges and the result are voxel things in the kitchen)
     this.own(() => this.ui.destroy());
 
     this.ray = new THREE.Raycaster();
@@ -340,7 +342,7 @@ export default class CookingScene extends Scene {
     this.ingQ = clamp(ingredientQ(used), 0, 100);
     const r = findRecipe(Object.fromEntries(ids.map((id) => [id, 1])));
     this.dish = r ? r.dish : 'mystery_mush';
-    this.steps = r ? r.steps.map((k) => (canUse(st, k) ? k : STEP_FALLBACK[k] || k)) : ['chop', 'stir'];
+    this.steps = quickSteps(r ? r.steps : ['chop', 'stir']).map((k) => (canUse(st, k) ? k : STEP_FALLBACK[k] || k));
     if (this.params.steps) this.steps = this.params.steps.split(',').filter((s) => STEP_LABEL[s]);
     this.ings = ids.slice();
     this.chopQ = chopQueue(ids);
@@ -355,7 +357,6 @@ export default class CookingScene extends Scene {
     this.ui.closeSide();
     const known = st.data.recipes[this.dish] !== undefined;
     this.ui.stepHud(known ? DISHES[this.dish].name : '???', this.steps, { onStop: () => { if (!this.game.ui.isPanelOpen() && this.phase !== 'finale') this.askStop(); } });
-    if (this.lesson) this.ui.top?.classList.add('lesson');
     this.ui.title('COOK IT');
     this.game.audio.play('ding');
     this.phase = 'start';
@@ -533,7 +534,7 @@ export default class CookingScene extends Scene {
       buffSecs: it?.buff ? buffSecs(this.game.state, it, res.score) * (this.game.state.skill?.('buff') || 1) : 0, ingQ: this.ingQ,
       steps: this.results,
       onEat: () => { this.game.eat(this.dish); },
-      onAgain: () => { this.game.audio.play('ui_click'); this.resetKitchen(); this.openPantry(); },
+      onAgain: () => { this.ui.closeResult(); this.resetKitchen(); this.openPantry(); },
       onDone: () => this.leave(),
     });
     this.cheer = { t0: this.time, amp: { Perfect: 1, Great: 0.7, Good: 0.35, Okay: 0, Burnt: -1 }[res.grade] ?? 0 };
@@ -542,6 +543,7 @@ export default class CookingScene extends Scene {
 
   resetKitchen() {
     this.cheer = null;
+    this.ui.closeResult?.();
     this.clearDishModel();
     this.clearLeftovers();
     this.contents.clear();
@@ -561,6 +563,7 @@ export default class CookingScene extends Scene {
     }
     if (!paused) this.updateFlow(dt);
     this.updateCamera(dt);
+    this.ui.update(dt);
     if (!this.step) this.pawIdle(dt);
     this.paws.update(dt);
     this.kitchen.update(dt);
@@ -637,13 +640,12 @@ export default class CookingScene extends Scene {
         this.ui.timer(null);
         const kind = this.ui.feedback(s);
         this.game.audio.play(kind === 'perfect' ? 'perfect' : kind === 'oops' ? 'oops' : 'good');
-        // the grade word slams down over the work in voxel letters (PERFECT! shimmers), its points under
-        // it; a burst of gold voxel chips for a fine step, a nudge of the camera for a bad one
+        // the grade word slams down over the work in voxel letters (PERFECT! shimmers; the points are
+        // stamped on the ticket); a burst of gold voxel chips for a fine step, a nudge of the camera for a bad one
         {
           const at = this.camLook.clone().setY(0.36), ui = this.game.ui;
           const word = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', oops: 'OOPS!' }[kind];
           ui.floatText(word, at, { kind: kind === 'oops' ? 'bad' : kind, color: { perfect: '#ffe066', great: '#9af07a', good: '#9fdcff', oops: '#ff9a8a' }[kind], tint: true, rainbow: kind === 'perfect', size: kind === 'perfect' ? 1.15 : 1, life: 1.4 });
-          ui.floatText(`${Math.round(s)} pts`, at.clone().setY(0.26), { kind: 'info', color: '#f4efe6', size: 0.6, life: 1.4, stack: false });
         }
         if (kind === 'perfect' || kind === 'great') chipBurst(this.scene, this.camLook.clone().setY(0.3), { n: kind === 'perfect' ? 18 : 9, colors: [0xfff6b0, 0xffd84a, 0xffffff], size: 0.018, speed: 0.8 });
         else if (kind === 'oops') this.shake(0.006);
@@ -670,6 +672,17 @@ export default class CookingScene extends Scene {
     this.stopHeat();
     super.exit();
   }
+}
+
+/**
+ * (wave 22) Every dish cooks in a short run on the range: a prep step on the board (chop, or crack an
+ * egg), one on the heat (the pot's simmer, or the pan's fry or flip, by what the recipe does), plating.
+ */
+function quickSteps(steps) {
+  const has = (k) => steps.includes(k);
+  const prep = has('crack') && !has('chop') ? 'crack' : 'chop';
+  const heat = has('fry') ? 'fry' : has('flip') ? 'flip' : ['simmer', 'stir', 'mash', 'pour', 'bake', 'whisk', 'knead', 'roll', 'sift'].some(has) ? 'simmer' : null;
+  return [prep, heat, 'plate'].filter(Boolean);
 }
 
 const RECIPES_BY_DISH = Object.fromEntries(RECIPES.map((r) => [r.dish, r]));

@@ -180,22 +180,23 @@ export class Kitchen {
   buildWallDecor() {
     const z = WALL_Z;
     // left shelves with jars
-    const s1 = M.shelf(3.3); this.add(s1, -4.6, 0.62, z);
-    const s2 = M.shelf(3.3); this.add(s2, -4.6, 1.42, z);
+    // (short: the pantry cupboard hangs to their right, src/cooking/counter.js)
+    const s1 = M.shelf(2.0); this.add(s1, -4.6, 0.62, z);
+    const s2 = M.shelf(2.0); this.add(s2, -4.6, 1.42, z);
     const jarSpecs = [
       [0x5ab8ff, { cloth: 0x3a6ac9, fill: 0.8 }], [0xe8a0a0, { lid: 'cork', fill: 0.6 }], [0xf2a32c, { label: true }],
       [0xf6eedc, { cloth: 0x6aa84a, h: 14 }], [0x8a6a3a, { lid: 'cork', r: 3.4 }], [0x6aa84a, { label: true, fill: 0.5 }],
       [0xd94a3a, { cloth: 0xe0b030, r: 3.6, h: 10 }], [0xc9a6ff, { lid: 'cork', fill: 0.85 }],
     ];
     let x = -4.4;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 6; i++) {
       const [c, o] = jarSpecs[i % jarSpecs.length];
       const j = i % 4 === 3 ? M.bottle([0x3a7a4a, 0x7a3a2a, 0x3a5a8a][i % 3]) : i % 5 === 4 ? M.crock(i % 2 ? 0x9a6a4a : 0x7a8a6a) : M.jar(c, o);
       this.add(j, x, 0.62, z + 0.12, (i % 3 - 1) * 0.3);
       x += 0.3 + (i % 3) * 0.04;
     }
     x = -4.4;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 5; i++) {
       const [c, o] = jarSpecs[(i + 3) % jarSpecs.length];
       const j = i % 3 === 1 ? M.bottle([0x5a3a7a, 0x3a7a4a, 0x8a5a2a][i % 3]) : M.jar(c, { ...o, h: 10 + (i % 3) * 2 });
       this.add(j, x, 1.42, z + 0.12, (i % 3 - 1) * 0.3);
@@ -224,7 +225,7 @@ export class Kitchen {
     }
     // a little painting of the sun & the chalkboard
     const port = sunPainting(0.36);
-    port.position.set(-0.75, 0.62, z + 0.002);
+    port.position.set(-0.64, 0.62, z + 0.002);
     port.rotation.z = 0.04;
     this.root.add(port);
     const chalk = chalkboard(0.96);
@@ -241,15 +242,15 @@ export class Kitchen {
     this.sway.push({ obj: ld, amp: 0.04, sp: 1.1, ph: 1, axis: 'z' }, { obj: ld2, amp: 0.05, sp: 1.3, ph: 2, axis: 'z' });
     // a wrought-iron pot rack with copper pans over the left counter
     const rack = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.035, 0.035), new THREE.MeshLambertMaterial({ color: 0x3a3438 }));
-    rack.position.set(-2.55, 2.02, z + 0.42);
+    rack.position.set(-3.4, 2.02, z + 0.42);
     setOutline(rack, true);
     this.root.add(rack);
     for (const sx of [-0.72, 0.72]) {
       const chain = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.02), new THREE.MeshLambertMaterial({ color: 0x3a3438 }));
-      chain.position.set(-2.55 + sx, 2.17, z + 0.42);
+      chain.position.set(-3.4 + sx, 2.17, z + 0.42);
       this.root.add(chain);
     }
-    [[-3.1, 10, 7, 1.0], [-2.6, 8, 6, 0.9], [-2.12, 11, 8, 1.05], [-1.95, 6, 5, 0.8]].forEach(([x, r, d, sc], i) => {
+    [[-3.95, 10, 7, 1.0], [-3.45, 8, 6, 0.9], [-2.97, 11, 8, 1.05], [-2.8, 6, 5, 0.8]].forEach(([x, r, d, sc], i) => {
       const pan = M.copperPan(r, d, i + 1);
       pan.scale.setScalar(sc);
       this.add(pan, x, 2.02, z + 0.42, (i % 2 ? 0.25 : -0.2));
@@ -260,7 +261,7 @@ export class Kitchen {
     const gb = M.garlicBraid(4); gb.scale.setScalar(1.2); this.add(gb, 3.95, 1.9, z + 0.14);
     // counter clutter (kept away from the stations)
     this.add(M.sack(0xe8dcc0), -3.35, 0, -0.75, 0.4);
-    this.add(M.utensilCrock(), -1.85, 0, -1.0);
+    this.add(M.utensilCrock(), -2.72, 0, -1.0);
     this.add(M.candle(), 1.32, 0, -0.95);
     this.add(M.potPlant(0x6aa84a), -3.1, 0, -1.0);
     this.add(M.crock(0x7a8a6a), 3.75, 0, -0.95, 0.5);
@@ -280,7 +281,7 @@ export class Kitchen {
     P.spoon = this.add(M.spoon(), 1.65, 0.05, 0.62, 0.3);
     P.spatula = this.add(M.spatula(), 3.6, 0.03, 0.3, -0.2);
     P.shaker = this.add(M.saltShaker(), 1.38, 0, -0.55);
-    P.jug = this.add(M.jug(), -0.95, 0, -0.8, 0.4);
+    P.jug = this.add(M.jug(), 0.72, 0, -0.95, 0.4);
     // baking and prep tools (cooking remake): the hearth oven, its peel, the grater, rolling pin, masher
     P.oven = this.add(M.hearthOven(), SPOTS.oven.x, 0.15 * 0.78, SPOTS.oven.z);
     P.oven.scale.setScalar(0.78);

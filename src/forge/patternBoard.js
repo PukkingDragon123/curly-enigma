@@ -1,24 +1,24 @@
 // The pattern board (wave 22: replaces the forge's menus and its pick cards). A board of dark planks
-// hangs on the smithy's north wall over the bellows, three ledges across it: what you can smelt,
+// hangs on the smithy's west wall over the coal crate, three ledges across it: what you can smelt,
 // your next pick, and the arms from the plans you own (src/forge/recipes.js). On each ledge stands
-// the real 3D model of what the pattern makes, and under it a paper slip of what it takes (each
-// input's own render, a chalk tally per piece: filled for those you have, red crosses for missing).
-// Point at a pattern and it lifts and turns, and a torn label slides out with its name (and in red
-// why it can't be made yet); click to make it. A brass stamp beside a pattern you've made before
-// does it quickly. On an arms slip, click the slip to change the metal.
+// the real 3D model of what the pattern makes, and hung under the ledge what it takes: each input's
+// own model with a little slate chalked with how many (red when you're short). Point at a pattern and
+// it lifts and turns, and a paper tag pins up with its name (and in red why it can't be made yet);
+// click to make it. A brass medallion beside a pattern you've made before does it quickly. Click what
+// an arms pattern takes to change its metal. All voxels (DEV_GUIDE: pixel art or voxel only).
 //
 //   board.open(row?, focusKey?)   dock at the board (focusKey glows: Old Star's lesson)
 //   board.update(dt)              hover and clicks while docked and idle
 //   board.refresh()               rebuild from the save (on 'items')
 import * as THREE from 'three';
 import { patterns } from './recipes.js';
-import { itemObject, paintedPlane, repaint, paintBoard, paintCost, paintLabel, paintStamp, paintStrap } from './craftKit.js';
+import { itemObject, voxBoard, voxLabel, voxStamp, voxStrap, voxCount } from './craftKit.js';
 import { setOutline } from '../gfx/Voxel.js';
 
-const BW = 0.84, BH = 0.6; // board size (m)
+const BW = 0.96, BH = 0.66; // board size (m)
 const ROWS = ['smelt', 'tools', 'arms'];
 const GLYPH = { smelt: 'flame', tools: 'pick', arms: 'blade' };
-const SLOT = 0.118, ITEM = 0.085;
+const SLOT = 0.136, ITEM = 0.125;
 const _v = new THREE.Vector3();
 
 export class PatternBoard {
@@ -33,11 +33,12 @@ export class PatternBoard {
     this.t = 0;
     const W = sc.W;
     this.group = new THREE.Group();
-    this.group.position.set(3.1, 1.0, 0.035);
+    this.group.position.set(0.035, 0.98, 1.92);
+    this.group.rotation.y = Math.PI / 2;
     W.root.add(this.group);
     // the board: painted planks on a thick backing, a frame of beams, leather hanger tabs
     const glyphs = ROWS.map((r, i) => ({ kind: GLYPH[r], x: 46, y: (i + 0.5) * (BH * 1000 / 3) + 6, s: 22 }));
-    const face = paintedPlane(paintBoard(BW * 1000, BH * 1000, glyphs), BW, BH);
+    const face = voxBoard(BW, BH, glyphs);
     face.position.z = 0.016;
     const back = new THREE.Mesh(new THREE.BoxGeometry(BW, BH, 0.03), new THREE.MeshLambertMaterial({ color: 0x3a2014 }));
     setOutline(back, true);
@@ -51,8 +52,8 @@ export class PatternBoard {
     beam(BW + 0.05, 0.035, 0, BH / 2 + 0.008); beam(BW + 0.05, 0.035, 0, -BH / 2 - 0.008);
     beam(0.035, BH + 0.02, -BW / 2 - 0.008, 0); beam(0.035, BH + 0.02, BW / 2 + 0.008, 0);
     for (const x of [-0.28, 0.28]) {
-      const tab = paintedPlane(paintStrap(), 0.04, 0.09);
-      tab.position.set(x, BH / 2 + 0.05, 0.04);
+      const tab = voxStrap();
+      tab.position.set(x, BH / 2 + 0.07, 0.04);
       this.group.add(tab);
     }
     // the ledges
@@ -67,13 +68,20 @@ export class PatternBoard {
       this.group.add(lip);
     }
     // the label that slides out under the pattern you point at
-    this.label = paintedPlane(paintLabel('…'), 0.17, 0.037, { renderOrder: 5 });
+    this.label = new THREE.Group();
     this.label.visible = false;
     this.group.add(this.label);
     this.labelKey = '';
     // the dock: standing back from the board, looking up at it a little
     const c = this.group.position;
-    W.docks.board = { name: 'board', stand: new THREE.Vector3(c.x - 0.05, 0, 1.25), eye: new THREE.Vector3(c.x - 0.02, 0.74, 0.98), look: new THREE.Vector3(c.x, c.y - 0.04, 0), fov: 58, pts: [] };
+    W.docks.board = { name: 'board', stand: new THREE.Vector3(1.4, 0, c.z), eye: new THREE.Vector3(1.32, 0.86, c.z), look: new THREE.Vector3(0, c.y - 0.03, c.z), fov: 44, pts: [] };
+    // a little lamp over it (the fire's far off on this wall)
+    const lamp = new THREE.PointLight(0xffc890, 1.6, 1.9, 1.6);
+    lamp.position.set(0, BH / 2 + 0.12, 0.45);
+    this.group.add(lamp);
+    this.hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    this.hitGeo = new THREE.BoxGeometry(SLOT * 0.9, ITEM * 1.1, 0.06);
+    this.hitGeo.userData.shared = this.hitMat.userData.shared = true;
     this.refresh();
   }
 
@@ -84,10 +92,13 @@ export class PatternBoard {
     this.focusKey = focusKey;
     this.refresh();
     this.sc.dock('board', { dur: 0.6 });
+    // (paws down, out of the way of the bottom row)
+    this.sc.paws.set('L', { mode: 'low' });
+    this.sc.paws.set('R', { mode: 'low' });
     this.game.audio.play('page', { vol: 0.5 });
   }
 
-  close() { if (this.sc.view.mode === 'dock' && this.sc.view.name === 'board') this.sc.undock(); this.focusKey = null; }
+  close() { if (this.sc.view.mode === 'dock' && this.sc.view.name === 'board') { this.sc.undock(); this.sc.paws.clear(); } this.focusKey = null; }
 
   clear() {
     for (const e of this.entries) { this.group.remove(e.root); e.root.traverse((o) => { if (o.isMesh) { if (!o.geometry.userData.shared) o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); if (!o.material.userData.shared) o.material.dispose(); } }); }
@@ -108,26 +119,44 @@ export class PatternBoard {
         // the model, standing on the ledge, turned a little toward you
         const obj = itemObject(pat.out, ITEM, { unique: true, center: true });
         const ex = obj.userData.ext;
-        obj.position.set(0, ex[1] / 2 + 0.006, 0);
-        obj.rotation.set(0.1, -0.5 + (i % 2) * 0.16, 0);
+        if (obj.userData.orient !== 'stand') {
+          // tools, bars, blades: propped up against the board, leaning back, on the slant
+          obj.position.set(0, ITEM * 0.42, -0.012);
+          obj.rotation.set(1.2, 0, 0.62);
+        } else {
+          obj.position.set(0, ex[1] / 2 + 0.006, 0);
+          obj.rotation.set(0.1, -0.5 + (i % 2) * 0.16, 0);
+        }
         if (!pat.ok) obj.userData.mesh.material.color.setRGB(0.42, 0.38, 0.42);
         root.add(obj);
-        // the slip of what it takes, propped against the ledge lip
-        const cost = paintCost(pat.ins, 13 + i * 7 + ri * 31, pat.kind === 'weapon' && (pat.metals?.length || 0) > 1);
-        const ch = 0.04, cw = ch * cost.w / cost.h;
-        const slip = paintedPlane(cost.cv, cw, ch, { renderOrder: 2 });
-        slip.position.set(0, -0.008, 0.044);
-        slip.rotation.x = -0.25;
+        // what it takes, hung on the planks under the ledge: each input's model and a chalked slate
+        const slip = new THREE.Group();
+        const ins = pat.ins.slice(0, 3), step = 0.046;
+        ins.forEach((x, k) => {
+          const cx = (k - (ins.length - 1) / 2) * step;
+          const m = itemObject(x.id, 0.034, { center: true, unique: x.have < x.n });
+          m.position.set(cx - 0.008, 0, 0);
+          m.rotation.set(0.2, -0.4, 0);
+          if (x.have < x.n) m.userData.mesh.material.color.setRGB(0.35, 0.3, 0.34);
+          const c = voxCount(x.n, x.have, 0.0026);
+          c.position.set(cx + 0.012, -0.004, 0.004);
+          slip.add(m, c);
+        });
+        slip.position.set(0, -0.042, -0.025);
         root.add(slip);
         // a brass stamp: made before, so it can be made quickly
         let stamp = null;
         if (pat.best !== undefined && pat.ok && pat.kind !== 'piece') {
-          stamp = paintedPlane(paintStamp(), 0.03, 0.03, { renderOrder: 3 });
+          stamp = voxStamp();
           stamp.position.set(SLOT / 2 - 0.02, ex[1] + 0.02, 0.03);
           root.add(stamp);
         }
+        // (a box round the slot to point at: thin tools are hard to hit)
+        const hit = new THREE.Mesh(this.hitGeo, this.hitMat);
+        hit.position.set(0, ITEM * 0.5, 0.01);
+        root.add(hit);
         this.group.add(root);
-        this.entries.push({ pat, root, obj, slip, stamp, row, base: obj.rotation.y, lift: 0, glow: 0 });
+        this.entries.push({ pat, root, obj, hit, slip, stamp, row, base: obj.rotation.y, z0: obj.position.z, lift: 0, glow: 0 });
       });
     });
   }
@@ -135,7 +164,7 @@ export class PatternBoard {
   /** What the pointer is over: { e, part: 'item' | 'slip' | 'stamp' } | null. */
   pick() {
     const objs = [];
-    for (const e of this.entries) { objs.push(e.obj, e.slip); if (e.stamp) objs.push(e.stamp); }
+    for (const e of this.entries) { if (e.stamp) objs.push(e.stamp); objs.push(e.slip, e.hit); }
     const hit = this.sc.raycast(objs);
     if (!hit) return null;
     for (const e of this.entries) {
@@ -143,7 +172,7 @@ export class PatternBoard {
       while (o) {
         if (o === e.stamp) return { e, part: 'stamp' };
         if (o === e.slip) return { e, part: 'slip' };
-        if (o === e.obj) return { e, part: 'item' };
+        if (o === e.obj || o === e.hit) return { e, part: 'item' };
         o = o.parent;
       }
     }
@@ -159,15 +188,13 @@ export class PatternBoard {
     const key = `${pat.key}|${part}|${why}|${name}`;
     if (key !== this.labelKey) {
       this.labelKey = key;
-      repaint(this.label, paintLabel(name, why, 11 + pat.key.length));
-      const h2 = why ? 0.058 : 0.037;
-      this.label.geometry.dispose();
-      this.label.geometry = new THREE.PlaneGeometry(0.17, h2);
+      this.label.clear();
+      this.label.add(voxLabel(name, why, 0.0028));
     }
     this.label.visible = true;
     const p = e.root.position;
     const right = p.x > BW / 2 - 0.12;
-    this.label.position.set(p.x + (right ? -0.06 : 0.02), p.y + 0.11, 0.13);
+    this.label.position.set(p.x + (right ? -0.06 : 0.02), p.y + 0.155, 0.13);
   }
 
   update(dt) {
@@ -180,9 +207,9 @@ export class PatternBoard {
       const on = h?.e === e;
       e.lift += ((on ? 1 : 0) - e.lift) * Math.min(1, dt * 10);
       const foc = this.focusKey === e.pat.key;
-      e.obj.rotation.y = e.base + e.lift * (this.t * 1.6 % (Math.PI * 2)) * 0.6 + (foc ? Math.sin(this.t * 2) * 0.3 : 0);
+      e.obj.rotation.y = e.base + e.lift * Math.sin(this.t * 3) * 0.35 + (foc ? Math.sin(this.t * 2) * 0.3 : 0);
       e.obj.scale.setScalar(1 + e.lift * 0.18 + (foc ? 0.06 + Math.sin(this.t * 4) * 0.04 : 0));
-      e.obj.position.z = e.lift * 0.03;
+      e.obj.position.z = e.z0 + e.lift * 0.03;
       const g = Math.max(e.lift * 0.22, foc ? 0.18 + Math.sin(this.t * 4) * 0.1 : 0);
       e.obj.userData.mesh.material.emissive.setRGB(g * 1.1, g * 0.75, g * 0.35);
       if (e.stamp) e.stamp.scale.setScalar(on && h.part === 'stamp' ? 1.25 : 1 + Math.sin(this.t * 3 + e.root.position.x * 9) * 0.03);

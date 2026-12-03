@@ -1,20 +1,24 @@
 // The forge's (and the kitchen's) diegetic kit (wave 22, Direction v2: "the forge and cooking are
-// done on the 3D stations themselves", "every UI hand-painted, high-res"). Nothing here is a flat
-// panel: the readouts are painted objects that sit in the room.
+// done on the 3D stations themselves"; DEV_GUIDE "PIXEL ART OR VOXEL ONLY"). Nothing here is a flat
+// panel or a painted card: every readout is a small voxel object that sits in the room, flat-shaded,
+// its words stamped in the sign font's 5x7 pixel letters (src/bookends/pixfont.js) as raised voxels.
 //
 //   itemGeo(key) → { geo, ext:[x,y,z], orient } | null   an item's real 3D model (src/ui/itemModels.js),
 //                                                         normalized (largest side 1, centred, on y = 0)
-//   itemObject(key, size, o) → Mesh                       that model as a lit, outlined prop, ~size m
-//   paintDial / paintStrip / paintTag / paintLabel / paintCost   hand-painted canvases (hudPaint.js)
-//   paintedPlane(canvas, w, h, o) → Mesh                  a painted card in the room (its own texture)
-//   repaint(mesh, canvas)                                 swap a painted card's picture
-//   glowDisc(color) / closingRing(color) → Mesh           the strike spot and its timing ring
+//   itemObject(key, size, o) → Group                      that model as a lit, outlined prop, ~size m
+//   voxLabel(name, why) → Mesh                            a pinned paper tag, the name inked in voxels
+//   voxDial(band, maxT) → { group, needle, angle(T) }     the brass pyrometer: a glow-colour arc, a gilt band
+//   voxPlaque(band, range) → { group, setU(u), u(T) }     the iron temper plaque with its sliding pointer
+//   voxTag(grade, score) → Mesh                           the brass quality tag hung on what you made
+//   voxCount(n, have) → Mesh                              a little slate with the count chalked on it
+//   voxStamp() / voxStrap() / voxBoard(w, h, glyphs)      the board's quick-work medallion, tabs, planks
+//   voxSpot() / voxRing() → { mesh, setR(r) }             the strike spot and its closing ring of embers
 import * as THREE from 'three';
 import { itemMesh } from '../ui/itemModels.js';
 import { voxelMaterial, setOutline } from '../gfx/Voxel.js';
-import { iconCanvas } from '../ui/iconRender.js';
-import { glowCss } from './blackbody.js';
-import { surface, rr, plate, fill, bevel, outline, shadow, rivet, stitch, smooth, C, BRASS, PAPER, WOOD, IRON, LEATHER, rng } from '../ui/hudPaint.js';
+import { Vox, cached, mix, h3 } from '../gfx/char/vox.js';
+import { glyphRows, textWidth } from '../bookends/pixfont.js';
+import { glowHex } from './blackbody.js';
 
 // ------------------------------------------------------------------ item models
 const geoCache = new Map();
@@ -54,353 +58,275 @@ export function itemObject(key, size = 0.1, o = {}) {
   if (o.center && g) m.position.y = -g.ext[1] * size / 2;
   if (o.outline !== false) setOutline(m, true);
   wrap.userData.item = key;
+  wrap.userData.orient = g?.orient || 'stand';
   wrap.userData.mesh = m;
   wrap.userData.ext = g ? g.ext.map((e) => e * size) : [size, size, size];
   return wrap;
 }
 
-// ------------------------------------------------------------------ painted cards
-const FONT = '"Jersey 15", "Mole Marks 15", "Tiny5", sans-serif';
-const HAND = '"Tiny5", "Mole Marks", sans-serif';
-
-export function canvasTexture(cv) {
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  return t;
-}
-
-/** A painted card standing in the room (w × h m), lit by the room unless o.unlit. */
-export function paintedPlane(cv, w, h, o = {}) {
-  const tex = canvasTexture(cv);
-  const mat = o.unlit
-    ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, side: o.side ?? THREE.FrontSide, depthWrite: o.depthWrite ?? true })
-    : new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.04, side: o.side ?? THREE.FrontSide, emissive: o.emissive ?? 0x000000, emissiveMap: o.emissive ? tex : null });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+// ------------------------------------------------------------------ voxel kit
+/** A mesh of a voxel geometry (in voxel units) at vs m per voxel. o.basic: unlit; o.unique: own material. */
+export function voxMesh(geo, vs, o = {}) {
+  const mat = o.basic ? voxelMaterial('basic') : o.unique ? voxelMaterial('toon', { unique: true, emissive: 0x000000 }) : voxelMaterial('toon');
+  geo.userData.shared = true; // (cached: never disposed with the mesh)
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.setScalar(vs);
+  if (o.outline !== false) setOutline(m, true);
   m.userData.dynamic = true;
-  m.renderOrder = o.renderOrder ?? 0;
   return m;
 }
 
-export function repaint(mesh, cv) {
-  const old = mesh.material.map;
-  const tex = canvasTexture(cv);
-  mesh.material.map = tex;
-  if (mesh.material.emissiveMap) mesh.material.emissiveMap = tex;
-  mesh.material.needsUpdate = true;
-  old?.dispose();
-}
+const put = (v, x0, x1, y0, y1, z0, z1, c) => { for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) v.set(x, y, z, typeof c === 'function' ? c(x, y, z) : c); };
+const css = (c) => (typeof c === 'string' ? parseInt(c.replace('#', ''), 16) : c);
 
-const ink = (g, a = 1) => { g.fillStyle = `rgba(34,20,42,${a})`; g.strokeStyle = `rgba(34,20,42,${a})`; };
-
-/** Engraved words: a dark cut with a light lip under it. */
-function engrave(g, text, x, y, size, o = {}) {
-  g.save();
-  g.font = `${size}px ${o.font || FONT}`;
-  g.textAlign = o.align || 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = o.lip || 'rgba(255,240,200,.55)';
-  g.fillText(text, x + size * 0.04, y + size * 0.07);
-  g.fillStyle = o.col || 'rgba(40,22,26,.92)';
-  g.fillText(text, x, y);
-  g.restore();
-}
-
-/**
- * A round brass pyrometer: an aged paper face behind glass, an inked scale from cold to white heat
- * (the blackbody colours under the ticks), and the band to hold painted in as a gilt wedge.
- * band: [lo, hi] °C; maxT: the scale's top. The needle is a separate mesh.
- */
-export function paintDial(band, maxT, seed = 3) {
-  const S = 256, { cv, g } = surface(S, S, 4);
-  const cx = S / 2, cy = S / 2, R0 = S * 0.47;
-  const ring = new Path2D(); ring.arc(cx, cy, R0, 0, Math.PI * 2);
-  shadow(g, ring, 2, 3, 3, 0.5);
-  fill(g, ring, BRASS, { x: cx - R0, y: cy - R0, w: R0 * 2, h: R0 * 2 }, seed);
-  bevel(g, ring, 2.2);
-  outline(g, ring, 2.2);
-  // knurled rim
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    g.strokeStyle = i % 2 ? 'rgba(80,44,10,.35)' : 'rgba(255,240,190,.3)';
-    g.lineWidth = 1.2;
-    g.beginPath(); g.moveTo(cx + Math.cos(a) * (R0 - 1), cy + Math.sin(a) * (R0 - 1)); g.lineTo(cx + Math.cos(a) * (R0 - 6), cy + Math.sin(a) * (R0 - 6)); g.stroke();
+/** Stamp pixel-font text as voxels (top-left at x0, yTop; rows z0..z1). Returns its width. */
+export function stampText(v, str, x0, yTop, z0, z1, c, s = 1) {
+  let x = x0;
+  for (const ch of String(str).toUpperCase()) {
+    const rows = glyphRows(ch);
+    rows.forEach((row, ry) => {
+      for (let rx = 0; rx < row.length; rx++) if (row[rx] === '#') put(v, x + rx * s, x + rx * s + s - 1, yTop - (ry + 1) * s + 1, yTop - ry * s, z0, z1, c);
+    });
+    x += (rows[0].length + 1) * s;
   }
-  const R1 = R0 * 0.83;
-  const face = new Path2D(); face.arc(cx, cy, R1, 0, Math.PI * 2);
-  fill(g, face, PAPER, { x: cx - R1, y: cy - R1, w: R1 * 2, h: R1 * 2 }, seed + 1);
-  bevel(g, face, 2, 'rgba(60,30,10,.35)', 'rgba(255,240,210,.4)');
-  outline(g, face, 1.6);
-  const A0 = Math.PI * 0.75, A1 = Math.PI * 2.25; // 270° sweep, cold at the lower left
-  const ang = (t) => A0 + (A1 - A0) * Math.max(0, Math.min(1, t / maxT));
-  // the colour of the heat, under the ticks
-  for (let t = 0; t < maxT; t += maxT / 90) {
-    g.strokeStyle = t < 450 ? 'rgba(70,60,66,.55)' : glowCss(t, 0.95);
-    g.lineWidth = R1 * 0.12;
-    g.beginPath(); g.arc(cx, cy, R1 * 0.72, ang(t), ang(t + maxT / 90) + 0.01); g.stroke();
-  }
-  // the band to hold: a gilt wedge with hatching and two pointers
-  const b0 = ang(band[0]), b1 = ang(band[1]);
-  g.save();
-  g.beginPath(); g.arc(cx, cy, R1 * 0.95, b0, b1); g.arc(cx, cy, R1 * 0.56, b1, b0, true); g.closePath();
-  g.fillStyle = 'rgba(250,214,96,.82)'; g.fill();
-  g.clip();
-  g.strokeStyle = 'rgba(120,70,10,.45)'; g.lineWidth = 1.4;
-  for (let k = -S; k < S; k += 6) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + S, S); g.stroke(); }
-  g.restore();
-  g.beginPath(); g.arc(cx, cy, R1 * 0.95, b0, b1); g.arc(cx, cy, R1 * 0.56, b1, b0, true); g.closePath();
-  g.lineWidth = 2.4; g.strokeStyle = C.ink; g.stroke();
-  // ticks, inked by hand (a little uneven)
-  const R = rng(seed + 9);
-  for (let i = 0; i <= 30; i++) {
-    const a = A0 + (A1 - A0) * (i / 30), big = i % 5 === 0;
-    const r0 = R1 * (big ? 0.6 : 0.66), r1 = R1 * 0.86 + (R() - 0.5) * 1.5;
-    ink(g, big ? 0.95 : 0.7); g.lineWidth = big ? 2.6 : 1.3;
-    g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
-  }
-  // a snowflake-cold blob at the start, a flame at the hot end
-  const at = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-  const [fx, fy] = at(A1 + 0.18, R1 * 0.62);
-  g.fillStyle = '#e8582a'; g.beginPath(); g.moveTo(fx, fy - 9); g.quadraticCurveTo(fx + 8, fy + 2, fx, fy + 7); g.quadraticCurveTo(fx - 8, fy + 2, fx, fy - 9); g.fill();
-  g.fillStyle = '#ffd05a'; g.beginPath(); g.moveTo(fx, fy - 3); g.quadraticCurveTo(fx + 4, fy + 3, fx, fy + 6); g.quadraticCurveTo(fx - 4, fy + 3, fx, fy - 3); g.fill();
-  const [sx, sy] = at(A0 - 0.18, R1 * 0.62);
-  ink(g, 0.7); g.lineWidth = 2;
-  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI; g.beginPath(); g.moveTo(sx - Math.cos(a) * 6, sy - Math.sin(a) * 6); g.lineTo(sx + Math.cos(a) * 6, sy + Math.sin(a) * 6); g.stroke(); }
-  // the maker's little cartouche and the glass's glint
-  engrave(g, 'MOLE & SON', cx, cy + R1 * 0.5, 13, { font: HAND, col: 'rgba(60,34,30,.7)', lip: 'rgba(255,250,230,.4)' });
-  const gl = g.createLinearGradient(cx - R1, cy - R1, cx + R1 * 0.2, cy);
-  gl.addColorStop(0, 'rgba(255,255,255,.28)'); gl.addColorStop(0.5, 'rgba(255,255,255,.06)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gl; g.beginPath(); g.ellipse(cx - R1 * 0.25, cy - R1 * 0.3, R1 * 0.7, R1 * 0.42, -0.6, 0, Math.PI * 2); g.fill();
-  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; rivet(g, cx + Math.cos(a) * R0 * 0.915, cy + Math.sin(a) * R0 * 0.915, 4.2, { slot: a + 0.4 }); }
-  return { cv, angle: (t) => -(ang(t) - Math.PI * 1.5) }; // needle rotation (z, about the centre, 0 = straight up)
+  return x - x0 - s;
 }
 
-/**
- * The temper chart: an enamelled iron plaque of glow colours, white-hot at the left, cold at the
- * right, the window to plunge in boxed with gilt brackets. range: [hot, cold] °C over the strip.
- */
-export function paintStrip(band, range, seed = 5) {
-  const W = 320, H = 96, { cv, g } = surface(W, H, 3);
-  const body = rr(4, 6, W - 8, H - 14, 12, 0.8, seed);
-  plate(g, body, IRON, { x: 4, y: 6, w: W - 8, h: H - 14 }, seed, { bevel: 1.8 });
-  const x0 = 22, x1 = W - 22, y0 = 22, y1 = H - 30;
-  const tx = (t) => x0 + (x1 - x0) * (range[0] - t) / (range[0] - range[1]);
-  const R = rng(seed + 3);
-  for (let x = x0; x < x1; x += 2) {
-    const t = range[0] + (range[1] - range[0]) * (x - x0) / (x1 - x0);
-    g.fillStyle = t < 450 ? `rgb(${58 + R() * 6},${48 + R() * 6},${52 + R() * 6})` : glowCss(t, 1);
-    g.fillRect(x, y0 + (R() - 0.5), 2.4, y1 - y0);
-  }
-  const win = rr(x0, y0, x1 - x0, y1 - y0, 4, 0.5, seed + 1);
-  outline(g, win, 2);
-  bevel(g, win, 1.4, 'rgba(20,10,10,.5)', 'rgba(255,240,210,.35)');
-  const a = tx(band[0]), b = tx(band[1]);
-  g.lineWidth = 3.4; g.strokeStyle = '#f6d470';
-  for (const [x, d] of [[a, -1], [b, 1]]) {
-    g.beginPath(); g.moveTo(x - d * 6, y0 - 7); g.lineTo(x, y0 - 7); g.lineTo(x, y1 + 7); g.lineTo(x - d * 6, y1 + 7); g.stroke();
-  }
-  g.lineWidth = 1.2; g.strokeStyle = C.ink;
-  for (const [x, d] of [[a, -1], [b, 1]]) { g.beginPath(); g.moveTo(x - d * 6, y0 - 9); g.lineTo(x + d * 1.5, y0 - 9); g.lineTo(x + d * 1.5, y1 + 9); g.lineTo(x - d * 6, y1 + 9); g.stroke(); }
-  // a water-drop glyph over the window: plunge here
-  const mx = (a + b) / 2, my = H - 15;
-  g.fillStyle = '#7ac8f0'; g.beginPath(); g.moveTo(mx, my - 8); g.quadraticCurveTo(mx + 7, my + 1, mx, my + 6); g.quadraticCurveTo(mx - 7, my + 1, mx, my - 8); g.fill();
-  g.lineWidth = 1.4; g.strokeStyle = C.ink; g.stroke();
-  for (const x of [14, W - 14]) rivet(g, x, H / 2 - 4, 4, { iron: true });
-  return { cv, u: (t) => (tx(t) / W) }; // 0..1 across the plaque
-}
+const INK = 0x2a1820, RED = 0xa82818, PAPER_C = 0xe8d6a8, BRASS_C = 0xc8962e, IRON_C = 0x4a4448;
+const grain = (c, x, y, z, k = 0.1) => mix(c, h3(x, y, z) > 0.5 ? 0xfff4e0 : 0x1c1024, Math.abs(h3(x, y, z, 7) - 0.5) * k);
 
-/** The quality tag: a brass tag on a string, the grade cut deep, the score, a row of stars. */
-export function paintTag(grade, score, seed = 7) {
-  const W = 160, H = 220, { cv, g } = surface(W, H, 3);
-  // string
-  g.lineWidth = 3; g.strokeStyle = '#2a1a14';
-  g.beginPath(); g.moveTo(W / 2, 0); g.quadraticCurveTo(W / 2 + 6, 18, W / 2, 34); g.stroke();
-  g.lineWidth = 1.8; g.strokeStyle = '#c8a870';
-  g.beginPath(); g.moveTo(W / 2, 0); g.quadraticCurveTo(W / 2 + 6, 18, W / 2, 34); g.stroke();
-  const p = smooth([[W * 0.5, 26], [W * 0.86, 52], [W * 0.9, H * 0.86], [W * 0.78, H - 8], [W * 0.22, H - 8], [W * 0.1, H * 0.86], [W * 0.14, 52]]);
-  plate(g, p, BRASS, { x: 10, y: 26, w: W - 20, h: H - 34 }, seed, { bevel: 2 });
-  const hole = new Path2D(); hole.arc(W / 2, 46, 7, 0, Math.PI * 2);
-  g.fillStyle = '#20140e'; g.fill(hole); bevel(g, hole, 1.2, 'rgba(0,0,0,.6)', 'rgba(255,240,200,.5)');
-  engrave(g, grade.g, W / 2, 106, 84, { col: grade.color ? shadeCss(grade.color) : 'rgba(40,22,26,.92)' });
-  engrave(g, `${score}%`, W / 2, 162, 30);
-  const stars = Math.max(1, Math.min(5, Math.ceil(score / 20)));
-  for (let i = 0; i < 5; i++) {
-    const x = W / 2 + (i - 2) * 22, y = 192, on = i < stars;
-    const sp = new Path2D();
-    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 4 : 9.5; k ? sp.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : sp.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
-    sp.closePath();
-    g.fillStyle = on ? '#fff0a0' : 'rgba(60,36,20,.45)'; g.fill(sp);
-    g.lineWidth = 1.4; g.strokeStyle = C.ink; g.stroke(sp);
-  }
-  return cv;
-}
-function shadeCss(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  const k = 0.42;
-  return `rgb(${((n >> 16) & 255) * k | 0},${((n >> 8) & 255) * k | 0},${(n & 255) * k | 0})`;
-}
-
-/** A torn paper label pinned under a pattern: the name in ink, an optional red-inked reason line. */
-export function paintLabel(name, why = null, seed = 11) {
-  const W = 300, H = why ? 104 : 64, { cv, g } = surface(W, H, 3);
-  const R = rng(seed);
-  const pts = [];
-  for (let i = 0; i <= 12; i++) pts.push([6 + (i / 12) * (W - 12), 6 + (R() - 0.5) * 3]);
-  for (let i = 0; i <= 4; i++) pts.push([W - 6 + (R() - 0.5) * 3, 6 + (i / 4) * (H - 12)]);
-  for (let i = 12; i >= 0; i--) pts.push([6 + (i / 12) * (W - 12), H - 6 + (R() - 0.5) * 4]);
-  for (let i = 4; i >= 0; i--) pts.push([6 + (R() - 0.5) * 3, 6 + (i / 4) * (H - 12)]);
-  const p = smooth(pts);
-  plate(g, p, PAPER, { x: 6, y: 6, w: W - 12, h: H - 12 }, seed, { bevel: 1.2, ow: 1.4 });
-  rivet(g, W / 2, 13, 4.5, { iron: true });
-  engrave(g, name, W / 2, 38, name.length > 18 ? 25 : 30, { col: 'rgba(40,22,26,.95)', lip: 'rgba(255,250,230,.6)' });
-  if (why) engrave(g, why, W / 2, 76, why.length > 26 ? 18 : 21, { font: HAND, col: 'rgba(150,40,30,.95)', lip: 'rgba(255,250,230,.5)' });
-  return cv;
-}
-
-/**
- * What a pattern takes, on a little paper slip: each input's own 3D render, and under it a tally
- * of chalk strokes, one per piece (filled in for those you have, hollow for the missing ones).
- * ins: [{ id, n, have }]. arrows: little cycle arrows (the metal can be changed).
- */
-export function paintCost(ins, seed = 13, arrows = false) {
-  const n = Math.max(1, ins.length), W = 64 * n + 16, H = 104, { cv, g } = surface(W, H, 3);
-  const p = rr(4, 4, W - 8, H - 8, 9, 0.9, seed);
-  plate(g, p, PAPER, { x: 4, y: 4, w: W - 8, h: H - 8 }, seed, { bevel: 1, ow: 1.3 });
-  ins.forEach((x, i) => {
-    const cx = 8 + 64 * i + 32;
-    const ic = iconCanvas(x.id, 96);
-    if (ic) g.drawImage(ic, cx - 26, 8, 52, 52);
-    const short = x.have < x.n;
-    // tally: up to 5 strokes per row
-    const k = Math.min(10, x.n);
-    for (let s = 0; s < k; s++) {
-      const row = Math.floor(s / 5), col = s % 5;
-      const sx = cx - 18 + col * 9, sy = 66 + row * 16;
-      g.lineWidth = 3.4;
-      g.strokeStyle = s < x.have ? 'rgba(40,22,26,.9)' : 'rgba(170,40,30,.85)';
-      if (s < x.have) { g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + 1.5, sy + 12); g.stroke(); }
-      else { g.lineWidth = 1.6; g.beginPath(); g.moveTo(sx - 1.5, sy); g.lineTo(sx + 2.5, sy + 12); g.moveTo(sx + 2.5, sy); g.lineTo(sx - 1.5, sy + 12); g.stroke(); }
-    }
-    if (x.n > 10) engrave(g, `${x.n}`, cx + 22, 76, 18);
-    if (short) { g.lineWidth = 2; g.strokeStyle = 'rgba(170,40,30,.5)'; g.beginPath(); g.arc(cx, 34, 28, 0, Math.PI * 2); g.stroke(); }
+/** A pinned paper tag: the name inked in raised pixel letters, a red reason line under it. */
+export function voxLabel(name, why = null, vs = 0.0021) {
+  const geo = cached(`ck-label|${name}|${why}`, () => {
+    const wN = textWidth(name), wW = why ? textWidth(why) : 0;
+    const W = Math.max(wN, wW) + 8, H = why ? 24 : 15;
+    const v = new Vox(0, W, 0, H, 0, 3);
+    put(v, 0, W - 1, 0, H - 1, 0, 0, (x, y, z) => {
+      const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1;
+      const torn = (y === 0 || y === H - 1) && h3(x, y, 3) < 0.3;
+      if (torn) return -1;
+      return edge ? 0xb89a6a : grain(x < 2 || y > H - 3 ? 0xf4e4b8 : PAPER_C, x, y, z, 0.16);
+    });
+    stampText(v, name, Math.round((W - wN) / 2), H - 4, 1, 1, INK);
+    if (why) stampText(v, why, Math.round((W - wW) / 2), H - 13, 1, 1, RED);
+    put(v, (W >> 1) - 1, W >> 1, H - 3, H - 2, 1, 2, 0x5a5458); // the tack
+    return v.geometry(true, [W / 2, H / 2, 0]);
   });
-  if (arrows) {
-    for (const [x, d] of [[12, -1], [W - 12, 1]]) {
-      g.fillStyle = '#7a4a22'; g.beginPath(); g.moveTo(x + d * 6, 34); g.lineTo(x - d * 3, 26); g.lineTo(x - d * 3, 42); g.closePath(); g.fill();
-      g.lineWidth = 1.3; g.strokeStyle = C.ink; g.stroke();
+  return voxMesh(geo, vs, { outline: true });
+}
+
+/**
+ * The brass pyrometer: a paper face behind a brass rim, a scale arc in the glow colours of the heat
+ * it reads (dark iron below red heat), the band to hold gilt round it, ticks. The needle is its own
+ * mesh (rotation.z = angle(T)). About 0.13 m across.
+ */
+export function voxDial(band, maxT, T0 = 200) {
+  const R = 26, vs = 0.0025;
+  const A = (k) => (Math.PI * 3 / 4) - k * Math.PI * 1.5; // needle angle: up = 0, CCW +
+  const kOf = (t) => Math.min(1, Math.max(0, (t - T0) / (maxT - T0)));
+  const geo = cached(`ck-dial|${band}|${maxT}`, () => {
+    const v = new Vox(-R, R + 1, -R, R + 1, 0, 4);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const r = Math.hypot(x + 0.5, y + 0.5);
+      if (r > R) continue;
+      const th = Math.atan2(-(x + 0.5), y + 0.5);
+      let k = ((Math.PI * 3 / 4) - th) / (Math.PI * 1.5);
+      if (k < -0.2) k += 4 / 3;
+      if (r > R - 3) { put(v, x, x, y, y, 0, 3, mix(0x7a5418, x - y < 0 ? 0xd8b060 : 0x2a1808, 0.35 + 0.1 * h3(x, y, 1))); continue; }
+      put(v, x, x, y, y, 0, 0, grain(0x8a7650, x, y, 0, 0.12));
+      const T = T0 + k * (maxT - T0);
+      if (k >= 0 && k <= 1) {
+        if (r > 14 && r <= 19) v.set(x, y, 1, T > 520 ? mix(glowHex(T), 0x1c1024, 0.25) : mix(0x2a2428, 0x5a5460, k * 3));
+        if (r > 19 && r <= 21.5 && T >= band[0] && T <= band[1]) put(v, x, x, y, y, 1, 2, mix(0xffd04a, 0xfff6c0, h3(x, y, 2) * 0.4));
+        const tick = Math.abs(k * 10 - Math.round(k * 10)) < 0.045;
+        if (tick && r > 10 && r <= 14) v.set(x, y, 1, 0x1a1014);
+      }
+      if (r < 3.2) put(v, x, x, y, y, 1, 3, mix(BRASS_C, 0xfff0b0, 0.3));
     }
-  }
-  return { cv, w: W, h: H };
+    // a flame at the hot end, a snowflake-ish dot at the cold
+    stampText(v, '^', 13, -12, 1, 1, 0xc83a18);
+    return v.geometry(true, [0, 0, 0]);
+  });
+  const ngeo = cached('ck-needle', () => {
+    const v = new Vox(-2, 3, -5, 20, 0, 2);
+    put(v, 0, 0, -4, 18, 0, 0, (x, y) => (y > 13 ? 0xc81e14 : 0x1e1a1e));
+    put(v, -1, 1, -4, -2, 0, 0, 0x1e1a1e);
+    return v.geometry(true, [0.5, 0, 0]);
+  });
+  const group = new THREE.Group();
+  group.add(voxMesh(geo, vs));
+  const needle = voxMesh(ngeo, vs, { outline: false });
+  needle.position.z = 4.2 * vs;
+  group.add(needle);
+  return { group, needle, angle: (t) => A(kOf(t)) };
 }
 
-/** The quick-work stamp: a brass medallion with a hammer and two speed strokes. */
-export function paintStamp(seed = 17) {
-  const S = 96, { cv, g } = surface(S, S, 3);
-  const c = new Path2D(); c.arc(S / 2, S / 2, S * 0.44, 0, Math.PI * 2);
-  plate(g, c, BRASS, { x: 4, y: 4, w: S - 8, h: S - 8 }, seed, { bevel: 2 });
-  const c2 = new Path2D(); c2.arc(S / 2, S / 2, S * 0.34, 0, Math.PI * 2);
-  g.lineWidth = 1.5; g.strokeStyle = 'rgba(80,44,10,.6)'; g.stroke(c2);
-  g.save(); g.translate(S / 2 + 4, S / 2 + 2); g.rotate(-0.7);
-  g.fillStyle = '#4a3a3a'; g.fillRect(-3, -4, 6, 30); g.strokeStyle = C.ink; g.lineWidth = 1.4; g.strokeRect(-3, -4, 6, 30);
-  g.fillStyle = '#6a6672'; g.fillRect(-14, -16, 28, 13); g.strokeRect(-14, -16, 28, 13);
-  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-13, -15, 26, 3);
-  g.restore();
-  g.lineWidth = 3; g.strokeStyle = '#7a3a1a';
-  for (const y of [34, 44, 54]) { g.beginPath(); g.moveTo(16, y); g.lineTo(30 - (y - 34) * 0.2, y); g.stroke(); }
-  return cv;
+/**
+ * The temper plaque: an iron plate, a strip of the colours the work passes through as it cools (hot
+ * on the left), the window to plunge in framed in gilt, an iron pointer that slides along it.
+ * setU(u): the pointer's place, 0..1 left → right. u(T): where a heat sits on it.
+ */
+export function voxPlaque(band, range) {
+  const N = 72, Hs = 9, vs = 0.0028, W = N + 6, H = Hs + 8;
+  const Tof = (i) => range[0] + ((i + 0.5) / N) * (range[1] - range[0]);
+  const geo = cached(`ck-plaque|${band}|${range}`, () => {
+    const v = new Vox(0, W, 0, H, 0, 3);
+    put(v, 0, W - 1, 0, H - 1, 0, 0, (x, y) => mix(IRON_C, x + (H - y) < 6 ? 0x8a8490 : 0x1c1024, 0.25 + 0.15 * h3(x, y, 4)));
+    for (let i = 0; i < N; i++) {
+      const T = Tof(i), x = i + 3;
+      const c = T > 520 ? glowHex(T) : mix(0x6a6a7a, 0x3a4a6a, Math.min(1, (520 - T) / 400));
+      put(v, x, x, 4, 4 + Hs - 1, 1, 1, c);
+      if (T >= band[0] && T <= band[1]) { put(v, x, x, 2, 3, 1, 2, 0xffd04a); put(v, x, x, 4 + Hs, 5 + Hs, 1, 2, 0xffd04a); }
+    }
+    for (const [x, y] of [[1, 1], [W - 2, 1], [1, H - 2], [W - 2, H - 2]]) v.set(x, y, 1, 0x8a8490);
+    return v.geometry(true, [W / 2, H / 2, 0]);
+  });
+  const pgeo = cached('ck-pointer', () => {
+    const v = new Vox(-3, 4, 0, 7, 0, 2);
+    for (let y = 0; y < 7; y++) put(v, -Math.floor(y / 2), Math.floor(y / 2), y, y, 0, 1, y < 2 ? 0xffffff : y === 6 ? 0x1c1024 : 0xf0e0b0);
+    return v.geometry(true, [0.5, 0, 0]);
+  });
+  const group = new THREE.Group();
+  group.add(voxMesh(geo, vs));
+  const ptr = voxMesh(pgeo, vs * 1.6);
+  ptr.position.set(0, (H / 2 - 3) * vs, 2.5 * vs);
+  group.add(ptr);
+  return {
+    group, w: W * vs, h: H * vs,
+    u: (T) => (range[0] - T) / (range[0] - range[1]),
+    setU(u) { ptr.position.x = (u - 0.5) * N * vs; },
+  };
 }
 
-/** A painted board face: dark planks with grain, nail heads, chalk doodles and soot. */
-export function paintBoard(W, H, glyphs = [], seed = 21) {
-  const { cv, g } = surface(W, H, 2);
-  const planks = 5;
-  for (let i = 0; i < planks; i++) {
-    const y = (H / planks) * i, h = H / planks;
-    const p = rr(1, y + 1, W - 2, h - 2, 3, 0.6, seed + i);
-    fill(g, p, { ...WOOD, lt: '#8a5634', mid: '#64381f', dk: '#421f12' }, { x: 0, y, w: W, h }, seed + i, { vert: false });
-    bevel(g, p, 1.4);
-    outline(g, p, 1.6, 'rgba(24,12,14,.9)');
-    for (const x of [14, W - 14]) rivet(g, x, y + h / 2, 3.6, { iron: true });
-  }
-  // soot from the hearth along the bottom-left
-  const sg = g.createRadialGradient(0, H, 0, 0, H, W * 0.7);
-  sg.addColorStop(0, 'rgba(10,6,8,.45)'); sg.addColorStop(1, 'rgba(10,6,8,0)');
-  g.fillStyle = sg; g.fillRect(0, 0, W, H);
-  // chalk row glyphs at the left: flame (smelt), pick (tools), blade (arms)
-  const chalk = (fn) => { g.save(); g.lineWidth = 3; g.strokeStyle = 'rgba(240,232,214,.82)'; g.lineCap = 'round'; g.beginPath(); fn(); g.stroke(); g.restore(); };
-  for (const gl of glyphs) {
-    const { kind, x, y, s } = gl;
-    if (kind === 'flame') chalk(() => { g.moveTo(x, y - s); g.quadraticCurveTo(x + s * 0.8, y + s * 0.1, x, y + s * 0.7); g.quadraticCurveTo(x - s * 0.8, y + s * 0.1, x, y - s); g.moveTo(x, y); g.quadraticCurveTo(x + s * 0.3, y + s * 0.4, x, y + s * 0.55); });
-    else if (kind === 'pick') chalk(() => { g.moveTo(x - s * 0.9, y - s * 0.2); g.quadraticCurveTo(x, y - s * 0.75, x + s * 0.9, y - s * 0.2); g.moveTo(x, y - s * 0.55); g.lineTo(x, y + s * 0.9); });
-    else if (kind === 'blade') chalk(() => { g.moveTo(x, y - s); g.lineTo(x + s * 0.2, y + s * 0.35); g.lineTo(x - s * 0.2, y + s * 0.35); g.closePath(); g.moveTo(x - s * 0.45, y + s * 0.4); g.lineTo(x + s * 0.45, y + s * 0.4); g.moveTo(x, y + s * 0.4); g.lineTo(x, y + s * 0.9); });
-  }
-  // a smith's tally of work done, scratched in the corner, and a chalk smear
-  g.save(); g.globalAlpha = 0.5; g.strokeStyle = '#efe6d2'; g.lineWidth = 2;
-  for (let i = 0; i < 7; i++) { const x = W - 70 + i * 7; g.beginPath(); g.moveTo(x, H - 26); g.lineTo(x + 2, H - 10); g.stroke(); }
-  g.beginPath(); g.moveTo(W - 74, H - 12); g.lineTo(W - 20, H - 24); g.stroke();
-  g.restore();
-  return cv;
+/** The brass quality tag: its grade letter big and raised, the score, five stars. */
+export function voxTag(grade, score, vs = 0.0016) {
+  const geo = cached(`ck-tag|${grade.g}|${score}|${grade.color}`, () => {
+    const W = 36, H = 50;
+    const v = new Vox(0, W, 0, H + 8, 0, 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const cut = y > H - 10 && Math.abs(x + 0.5 - W / 2) > W / 2 - (H - y) * 1.6; // the clipped top corners
+      if (cut) continue;
+      const edge = x === 0 || x === W - 1 || y === 0 || (y > H - 10 && Math.abs(x + 0.5 - W / 2) > W / 2 - (H - y) * 1.6 - 1.6);
+      put(v, x, x, y, y, 0, 1, mix(BRASS_C, edge ? 0x5a3410 : x - y < -20 ? 0xfff0b0 : 0x8a5a1a, edge ? 0.5 : 0.15 + 0.12 * h3(x, y, 3)));
+    }
+    put(v, 16, 19, H - 7, H - 4, 0, 1, -1); // the hole
+    put(v, 17, 18, H - 4, H + 7, 0, 0, 0x3a2418); // its string
+    const g = String(grade.g).slice(0, 2), gw = textWidth(g) * 3;
+    stampText(v, g, Math.round((W - gw) / 2), H - 11, 2, 3, mix(css(grade.color || '#e8dcc8'), 0x1c1024, 0.25), 3);
+    const sc = `${score}`, sw = textWidth(sc);
+    stampText(v, sc, Math.round((W - sw) / 2), 15, 2, 2, INK);
+    const stars = Math.max(1, Math.min(5, Math.ceil(score / 20)));
+    const STAR = ['..#..', '.###.', '#####', '.#.#.'];
+    for (let i = 0; i < 5; i++) STAR.forEach((row, ry) => { for (let rx = 0; rx < 5; rx++) if (row[rx] === '#') v.set(3 + i * 6 + rx, 6 - ry, 2, i < stars ? 0xfff07a : 0x5a3a1a); });
+    return v.geometry(true, [W / 2, H / 2, 0]);
+  });
+  return voxMesh(geo, vs);
 }
 
-/** Leather-wrapped hanger strap (the board's chain is 3D; this paints the leather tabs). */
-export function paintStrap(W = 40, H = 90, seed = 23) {
-  const { cv, g } = surface(W, H, 3);
-  const p = rr(4, 2, W - 8, H - 4, 6, 0.6, seed);
-  plate(g, p, LEATHER, { x: 4, y: 2, w: W - 8, h: H - 4 }, seed, { bevel: 1.2 });
-  stitch(g, rr(8, 6, W - 16, H - 12, 4, 0.4, seed + 1), { len: 2.6, gap: 2 });
-  rivet(g, W / 2, H * 0.25, 4); rivet(g, W / 2, H * 0.75, 4);
-  return cv;
+/** A little slate with a count chalked on it (red when short). */
+export function voxCount(n, have, vs = 0.0017) {
+  const short = have < n;
+  const geo = cached(`ck-count|${n}|${short}`, () => {
+    const t = `${n}`, tw = textWidth(t), W = tw + 6, H = 13;
+    const v = new Vox(0, W, 0, H, 0, 3);
+    put(v, 0, W - 1, 0, H - 1, 0, 0, (x, y) => (x === 0 || y === 0 || x === W - 1 || y === H - 1 ? 0x7a4a2a : mix(0x2e3034, 0x4a4e54, h3(x, y, 5) * 0.4)));
+    stampText(v, t, 3, H - 4, 1, 1, short ? 0xe85a3a : 0xece4d4);
+    return v.geometry(true, [W / 2, H / 2, 0]);
+  });
+  return voxMesh(geo, vs);
 }
 
-// ------------------------------------------------------------------ the strike spot and ring
-function radialCanvas(stops, S = 128) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  const rg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  for (const [k, c] of stops) rg.addColorStop(k, c);
-  g.fillStyle = rg; g.fillRect(0, 0, S, S);
-  return cv;
+/** The quick-work medallion: a brass disc, a hammer struck into it and two speed strokes. */
+export function voxStamp(vs = 0.0021) {
+  const geo = cached('ck-stamp', () => {
+    const R = 7;
+    const v = new Vox(-R, R + 1, -R, R + 1, 0, 3);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const r = Math.hypot(x + 0.5, y + 0.5);
+      if (r > R) continue;
+      put(v, x, x, y, y, 0, r > R - 1.5 ? 2 : 1, mix(BRASS_C, r > R - 1.5 ? 0x5a3410 : x - y < 0 ? 0xfff0b0 : 0x8a5a1a, 0.25));
+    }
+    const HAM = ['.###..', '.###..', '..#...', '..#...', '..#...', '..#...'];
+    HAM.forEach((row, ry) => { for (let rx = 0; rx < 6; rx++) if (row[rx] === '#') v.set(rx - 3, 3 - ry, 2, 0x3a2410); });
+    put(v, 2, 4, 1, 1, 2, 2, 0xfff0b0); put(v, 2, 3, -1, -1, 2, 2, 0xfff0b0);
+    return v.geometry(true, [0.5, 0.5, 0]);
+  });
+  return voxMesh(geo, vs);
 }
-/** A glowing spot to lay on the metal (additive, faces up; scale it to size in m). */
-export function glowDisc(color = 0xffe080) {
-  const cv = radialCanvas([[0, 'rgba(255,255,240,1)'], [0.25, 'rgba(255,230,150,.95)'], [0.55, 'rgba(255,150,40,.45)'], [1, 'rgba(255,90,20,0)']]);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: canvasTexture(cv), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-  m.rotation.x = -Math.PI / 2;
-  m.renderOrder = 30;
+
+/** A leather hanger tab with a brass buckle. */
+export function voxStrap(vs = 0.005) {
+  const geo = cached('ck-strap', () => {
+    const v = new Vox(0, 8, 0, 20, 0, 3);
+    put(v, 1, 6, 0, 19, 0, 0, (x, y) => mix(0x7a4428, (x + y) % 5 === 0 ? 0x3a1e12 : 0xb07040, 0.25 + 0.2 * h3(x, y, 9)));
+    for (let y = 2; y < 19; y += 3) { v.set(1, y, 1, 0xe8d0a0); v.set(6, y, 1, 0xe8d0a0); }
+    put(v, 0, 7, 5, 8, 1, 1, (x, y) => (x === 0 || x === 7 || y === 5 || y === 8 ? 0xd8a840 : -1));
+    return v.geometry(true, [4, 20, 0]);
+  });
+  return voxMesh(geo, vs);
+}
+
+const GLYPHS = {
+  flame: ['...#...', '..##...', '..###..', '.#####.', '.##.##.', '##...##', '.#####.'],
+  pick: ['#######', '#..#..#', '...#...', '...#...', '...#...', '...#...', '...#...'],
+  blade: ['...#...', '..###..', '..###..', '..###..', '..###..', '.#####.', '...#...'],
+};
+/** The pattern board's planks (w × h m): dark oak boards, nail heads, chalk glyphs per row. */
+export function voxBoard(w, h, glyphs = [], vs = 0.006) {
+  const W = Math.round(w / vs), H = Math.round(h / vs);
+  const geo = cached(`ck-board|${W}|${H}|${glyphs.map((g) => g.kind + g.y).join()}`, () => {
+    const v = new Vox(0, W, 0, H, 0, 3);
+    const pl = Math.round(H / 5);
+    put(v, 0, W - 1, 0, H - 1, 0, 0, (x, y) => {
+      const k = Math.floor(y / pl), gap = y % pl === 0;
+      if (gap) return 0x1e120c;
+      const base = [0x5a3420, 0x4e2c1a, 0x603822, 0x542f1c, 0x5c3420][k % 5];
+      const g = Math.sin((x * 0.21 + k * 3.1) + Math.sin(y * 0.7 + k) * 1.4) * 0.5 + 0.5;
+      let c = mix(base, g > 0.8 ? 0x2a160c : 0x7a4a2c, Math.abs(g - 0.5) * 0.35 + h3(x, y, k) * 0.08);
+      if (y < 6 || y > H - 6) c = mix(c, 0x1c1010, 0.25); // soot along the edges
+      return c;
+    });
+    for (let k = 0; k < 5; k++) for (const x of [3, W - 4]) v.set(x, k * pl + (pl >> 1), 1, 0x8a8490);
+    for (const g of glyphs) {
+      const rows = GLYPHS[g.kind] || GLYPHS.flame;
+      const y0 = Math.round(H - g.y / (h * 1000) * H) + 3;
+      rows.forEach((row, ry) => { for (let rx = 0; rx < 7; rx++) if (row[rx] === '#') v.set(5 + rx, y0 - ry, 1, mix(0xe8e0d0, 0xb8b0a0, h3(rx, ry, 2) * 0.5)); });
+    }
+    return v.geometry(true, [W / 2, H / 2, 0]);
+  });
+  return voxMesh(geo, vs);
+}
+
+/** The strike spot: a small cross of white-hot voxels laid on the work (unlit, it feeds the bloom). */
+export function voxSpot(vs = 0.0032) {
+  const geo = cached('ck-spot', () => {
+    const v = new Vox(-3, 4, 0, 1, -3, 4);
+    for (let z = -3; z <= 3; z++) for (let x = -3; x <= 3; x++) {
+      const d = Math.abs(x) + Math.abs(z);
+      if (d <= 3) v.set(x, 0, z, d <= 1 ? 0xfffbe0 : d === 2 ? 0xffd860 : 0xff8a28);
+    }
+    return v.geometry(false, [0.5, 0, 0.5]);
+  });
+  const m = voxMesh(geo, vs, { basic: true, outline: false });
   return m;
 }
-/** A thin glowing ring (radius 1 before scaling) that closes on the spot. */
-export function closingRing(color = 0xfff2c0) {
-  const S = 256, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d');
-  g.strokeStyle = 'rgba(255,255,255,1)';
-  g.lineWidth = 9;
-  g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 10, 0, Math.PI * 2); g.stroke();
-  g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.5)';
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.beginPath(); g.moveTo(S / 2 + Math.cos(a) * (S / 2 - 22), S / 2 + Math.sin(a) * (S / 2 - 22)); g.lineTo(S / 2 + Math.cos(a) * (S / 2 - 34), S / 2 + Math.sin(a) * (S / 2 - 34)); g.stroke(); }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: canvasTexture(cv), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-  m.rotation.x = -Math.PI / 2;
-  m.renderOrder = 31;
-  return m;
-}
 
-/** A needle for the dial (a tapered iron pointer with a brass boss), pointing +y, ~len m. */
-export function needleMesh(len = 0.05) {
-  const grp = new THREE.Group();
-  const shape = new THREE.Shape();
-  shape.moveTo(-len * 0.06, -len * 0.18); shape.lineTo(len * 0.06, -len * 0.18); shape.lineTo(len * 0.018, len); shape.lineTo(-len * 0.018, len); shape.closePath();
-  const n = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: len * 0.04, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x2a2024 }));
-  const tip = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: len * 0.045, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color: 0xc83a22 }));
-  tip.scale.set(0.6, 0.35, 1); tip.position.y = len * 0.64;
-  const boss = new THREE.Mesh(new THREE.CylinderGeometry(len * 0.11, len * 0.12, len * 0.08, 18), new THREE.MeshLambertMaterial({ color: 0xd8a840 }));
-  boss.rotation.x = Math.PI / 2; boss.position.z = len * 0.05;
-  grp.add(n, tip, boss);
-  return grp;
+/** The timing ring: a ring of ember voxels that closes on the spot. setR(r m), setColor(hex). */
+export function voxRing(n = 28, cube = 0.0042) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true });
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(cube, cube * 0.6, cube), mat, n);
+  mesh.frustumCulled = false;
+  const M = new THREE.Matrix4();
+  return {
+    mesh,
+    setR(r) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        M.makeTranslation(Math.cos(a) * r, 0, Math.sin(a) * r);
+        mesh.setMatrixAt(i, M);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { mesh.geometry.dispose(); mat.dispose(); },
+  };
 }
-
-export const DIAL_FONT = FONT;

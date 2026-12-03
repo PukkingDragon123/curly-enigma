@@ -75,7 +75,7 @@ await step('a Rootsoil trip fills the first card (bronze opens)', async () => {
 
 await step('the forge board offers the bronze pick, and it is forged', async () => {
   await go('forge', { from: 'home' });
-  const r0 = await ev(() => { const sc = window.__game.scene; sc.menus.main(); return sc.menus.nextPick(); });
+  const r0 = await ev(() => { const sc = window.__game.scene; sc.debug.board('tools'); return sc.debug.patterns().tools.find((p) => p.kind === 'piece' && p.key !== 'pick_first')?.key; });
   expect(r0 === 'pick_copper', 'the forge does not offer the bronze pick: ' + r0);
   await wait(1500);
   await shot('03-forge-pick-card');

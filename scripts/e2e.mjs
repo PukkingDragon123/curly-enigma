@@ -169,23 +169,14 @@ await step("Old Star's forge lesson", async () => {
     const sc = window.__game.scene, d = sc.debug, st = window.__game.state;
     st.data.energy = 100;
     st.addItem('copper_ore', { q: 90, n: 4, spill: true }); st.addItem('coal', { q: 90, n: 4, spill: true });
-    d.smelt('smelt_copper');
-    for (let n = 0; sc.activity && sc.activity.phase === 'heat' && n < 900; n++) { const a = sc.activity; d.pump(a.sim.T < a.r.temp[0] * 0.35 + a.r.temp[1] * 0.65); d.step(1); }
-    d.pump(false);
-    d.until('idle', 900);
+    sc.lesson?.endCine?.();
+    if (sc.activity) sc.endActivity();
+    // (wave 22) picked off the pattern board and made at the stations, played by the test driver
+    const smelt = d.craft('smelt_copper', { give: true, auto: 'good' });
     const before = st.data.weapons.length;
-    d.forge({ type: 'dagger', metal: 'copper' });
-    for (let n = 0; n < 900; n++) { const a = sc.activity; if (a.sim.meanT() >= (a.m.work[0] + a.m.work[1]) / 2) break; d.pump(true); d.step(1); }
-    d.pump(false);
-    d.toAnvil();
-    d.until('docked', 120);
-    for (const c of [0, 1, 2, 3, 2, 3, 4]) { d.strike(c, 0.6); d.step(12); }
-    d.finishShaping();
-    d.until('balance', 600);
-    d.balance(true);
-    d.until('result', 600);
+    const forged = d.craft('w.dagger.copper', { give: true, auto: 'good' });
     d.step(60);
-    return { made: st.data.weapons.length - before, lesson: st.data.oldstar?.lesson, stage: sc.lesson?.debug?.stage?.() };
+    return { smelt, forged, made: st.data.weapons.length - before, lesson: st.data.oldstar?.lesson, stage: sc.lesson?.debug?.stage?.() };
   });
   if (r.made !== 1) throw new Error('the forge lesson made no dagger: ' + JSON.stringify(r));
   await shot('03c-forge-lesson-done');
@@ -595,44 +586,64 @@ await step('forge', async () => {
   await go('forge', { from: 'home' });
   await wait(3000);
   await shot('10-forge');
-  // first-person smithing, driven through the scene's test hooks (scene.debug): smelt bronze ...
+  // (wave 22) the pattern board on the west wall: dock at it, then make things at the stations,
+  // played by the run's test driver (scene.debug.craft): smelt bronze ...
+  const board = await page.evaluate(() => { const d = window.__game.scene.debug; d.board(); d.until('docked', 120); return d.patterns(); });
+  if (!board.smelt.some((p) => p.key === 'smelt_bronze' && p.ok)) throw new Error('the board has no bronze to smelt: ' + JSON.stringify(board));
+  await wait(1200);
+  await shot('10a-forge-board');
   const smelt = await page.evaluate(() => {
     const sc = window.__game.scene, d = sc.debug, st = window.__game.state;
     const before = st.count('bronze_ingot');
-    d.smelt('smelt_bronze');
-    for (let n = 0; sc.activity && sc.activity.phase === 'heat' && n < 900; n++) { const a = sc.activity; d.pump(a.sim.T < a.r.temp[0] * 0.35 + a.r.temp[1] * 0.65); d.step(1); }
-    d.pump(false);
-    d.until('idle', 900);
-    return { gained: st.count('bronze_ingot') - before, state: d.state() };
+    const r = d.craft('smelt_bronze', { auto: 'good' });
+    return { gained: st.count('bronze_ingot') - before, r, state: d.state() };
   });
   if (!(smelt.gained > 0)) throw new Error('smelting made no ingot: ' + JSON.stringify(smelt));
-  // ... then forge a bronze dagger: heat, hammer, grind, balance, the reveal
+  // ... then a bronze dagger: melt, pour, hammer, quench, held up with its tag
   const forged = await page.evaluate(() => {
     const sc = window.__game.scene, d = sc.debug, st = window.__game.state;
     const before = st.data.weapons.length;
     st.data.energy = 100;
-    d.forge({ type: 'dagger', metal: 'bronze' });
-    for (let n = 0; n < 900; n++) { const a = sc.activity; if (a.sim.meanT() >= (a.m.work[0] + a.m.work[1]) / 2) break; d.pump(true); d.step(1); }
-    d.pump(false);
-    d.toAnvil();
-    d.until('docked', 120);
-    for (const c of [0, 1, 2, 3, 2, 3, 4]) { d.strike(c, 0.6); d.step(12); }
-    d.finishShaping();
-    d.until('balance', 600);
-    d.balance(true);
-    d.until('result', 600);
-    d.step(40);
-    return { made: st.data.weapons.length - before, state: d.state() };
+    d.craft('w.dagger.bronze', { auto: 'good', run: false });
+    const a = sc.activity;
+    a.auto = 'good';
+    d.until('reveal', 3000);
+    d.step(30);
+    return { made: st.data.weapons.length - before, step: a.step, score: a.result?.score, state: d.state() };
   });
   if (forged.made !== 1) throw new Error('forging made no weapon: ' + JSON.stringify(forged));
   await wait(1500);
   await shot('10b-forge-result');
+  // made before: the brass medallion does it again quickly
+  const quick = await page.evaluate(() => {
+    const sc = window.__game.scene, d = sc.debug, st = window.__game.state;
+    d.until('idle', 300);
+    const before = st.count('bronze_ingot');
+    st.addItem('copper_ore', { q: 90, n: 3 }); st.addItem('tin_ore', { q: 90, n: 1 }); st.addItem('coal', { q: 90, n: 1 });
+    const r = d.craft('smelt_bronze', { quick: true });
+    return { gained: st.count('bronze_ingot') - before, r };
+  });
+  if (!(quick.gained > 0)) throw new Error('quick smelting made no ingot: ' + JSON.stringify(quick));
 });
 await step('cooking', async () => {
   await page.evaluate(() => { const st = window.__game.state; ['glowcap', 'salt_crystal', 'egg', 'pepperroot'].forEach((i) => st.addItem(i, { n: 3 })); });
   await go('cooking');
   await wait(3000);
   await shot('11-cooking');
+  // (wave 22) the pantry is a cupboard of real models, the bell cooks, the dish is eaten at the counter
+  const r = await page.evaluate(() => {
+    const sc = window.__game.scene, d = sc.debug;
+    const shelf = sc.ui.slots.length;
+    sc.ui.toggle('glowcap'); sc.ui.toggle('salt_crystal');
+    const picked = sc.selected.slice();
+    d.auto(85, 0.2);
+    d.start('glowcap_soup');
+    const res = d.toResult();
+    return { shelf, picked, res, steps: sc.steps };
+  });
+  if (!r.shelf || r.picked.length !== 2 || !r.res) throw new Error('cooking at the counter failed: ' + JSON.stringify(r));
+  await wait(1500);
+  await shot('11b-cooking-result');
 });
 await step('home again + sleep', async () => {
   await go('home', { from: 'forge' });
