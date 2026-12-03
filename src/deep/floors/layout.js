@@ -197,6 +197,20 @@ export function makeFloorPlan(seed, n, opts = {}) {
     const A = F.arrive;
     for (let k = toK(A.z - 0.7); k <= toK(A.z + 0.7); k++) for (let i = toI(A.x - 0.7); i <= toI(A.x + 0.7); i++) { const o = i + k * w; if (open[o]) cap[o] = 9; }
   }
+  // arrive facing the longest open view (into the room, not at its wall)
+  const faceFrom = (x, z, R) => {
+    let best = Math.PI, bl = -1;
+    const cx = R ? R.x - x : 0, cz = R ? R.z - z : 0, cl = Math.hypot(cx, cz) || 1;
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2, dx = -Math.sin(ang), dz = -Math.cos(ang);
+      let l = 0;
+      while (l < 9) { const i = toI(x + dx * (l + 0.5)), k = toK(z + dz * (l + 0.5)); if (i < 0 || k < 0 || i >= w || k >= h || !open[i + k * w]) break; l += 0.25; }
+      l += ((dx * cx + dz * cz) / cl) * 2; // ties: toward the room's middle
+      if (l > bl) { bl = l; best = ang; }
+    }
+    return best;
+  };
+  if (F.arrive) F.arrive.yaw = faceFrom(F.arrive.x, F.arrive.z, F.rooms[F.arrive.room]);
   // the way down: a pit with a ladder (covered by a heap of rubble on some floors: dig for it)
   if (F.exit) {
     const X = F.exit;

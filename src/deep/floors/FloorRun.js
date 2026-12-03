@@ -219,11 +219,14 @@ export class FloorRun {
   }
 
   // ------------------------------------------------------------ the den
+  /** The rock there is generated (collision is voxel data: it needn't be meshed yet). */
+  built(x, y, z) { const C = 32; return !!this.sc.world.chunk(Math.floor(x * VOX / C), Math.floor(y * VOX / C), Math.floor(z * VOX / C)); }
+
   denTick() {
     const D = this.den, sc = this.sc, en = sc.enemies, p = sc.player.pos;
     if (!en) return;
     if (!D.spawned) {
-      if (Math.hypot(p.x - D.x, p.z - D.z) > 11 || Math.abs(p.y - D.y) > 4 || !en.loaded?.(D.x, D.y + 0.5, D.z)) return;
+      if (Math.hypot(p.x - D.x, p.z - D.z) > 11 || Math.abs(p.y - D.y) > 4 || !this.built(D.x, D.y + 0.5, D.z)) return;
       D.spawned = true;
       const opts = DEN[this.zone] || DEN[1];
       const [kind, n0, social] = opts[(this.n * 7 + 3) % opts.length];

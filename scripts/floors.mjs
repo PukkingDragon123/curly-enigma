@@ -70,6 +70,9 @@ for (let n = 1; n <= LAST; n++) {
   await step(`floor ${n}: mine ore out of a pocket`, async () => {
     const r = await ev(async () => {
       const g = window.__game, s = g.scene, w = s.world, pl = s.player, st = g.state;
+      // a full pack: leave the cheapest ore behind, as a player would (the lift home is at floor 5)
+      const L = st.bagLoad(), carry = L.carry || L.cap || 15;
+      if (L.kg > carry * 1.4) for (const id of ['coal', 'tin_ore', 'copper_ore', 'iron_ore', 'fossil']) { if (st.bagLoad().kg <= carry * 0.8) break; const c = st.count(id); if (c) st.removeItem(id, c); }
       const ores0 = st.data.stats.ores;
       const tier = st.equipped('pick')?.tier || 1;
       for (const a of w.plan.areas) {
