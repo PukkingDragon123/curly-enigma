@@ -12,7 +12,10 @@ import { buildWorld } from '../forge/world.js';
 import { ForgeParticles } from '../forge/particles.js';
 import { chipBurst } from '../fx/chips.js';
 import { injectStyles, decorateLayer, TouchAction } from '../forge/ui.js';
-import { Menus } from '../forge/menus.js';
+import { PatternBoard } from '../forge/patternBoard.js';
+import { CraftRun } from '../forge/craft.js';
+import { patternByKey, patterns, forgeBook, nextPick } from '../forge/recipes.js';
+import { SMELTING, METALS, WEAPON_TYPES } from '../data/weapons.js';
 import { Paws } from '../forge/paws.js';
 import { makeGlow } from '../bookends/fx.js';
 import { glowHex, glowAmount } from '../forge/blackbody.js';
@@ -96,6 +99,9 @@ export default class ForgeScene extends Scene {
     const look = sp.look.clone().sub(sp.eye);
     this.rig.place(sp.stand.x, 0, sp.stand.z, Math.atan2(-look.x, -look.z), Math.atan2(look.y, Math.hypot(look.x, look.z)));
     this.rig.setTool('none');
+    // the pattern board on the north wall: what to make (wave 22: no menus)
+    this.board = new PatternBoard(this);
+    this.own(() => this.board.dispose());
     this.addInteractables();
 
     // Esc: free the mouse first (the browser does), then the menu / leave / ask the activity
@@ -113,11 +119,8 @@ export default class ForgeScene extends Scene {
     this.own(() => window.removeEventListener('keydown', onKey, true));
 
     this.activity = null;
-    this.menus = new Menus(this);
-    this.own(() => this.menus.dispose());
-    if (params.open === 'smelt') this.menus.smeltList();
-    else if (params.open === 'plan') this.menus.plan();
-    else if (params.open === 'main') this.menus.main();
+    this.own(this.game.state.on?.('items', () => { if (!this.activity) this.board.refresh(); }) || (() => {}));
+    if (params.open) this.board.open(params.open === 'smelt' ? 'smelt' : params.open === 'plan' ? 'arms' : null);
     this.syncHud(true);
     this.installDebug();
     // Old Star's forging lesson (from home, during his lessons): he talks you through it
@@ -130,7 +133,7 @@ export default class ForgeScene extends Scene {
 
   // ---------------------------------------------------------------- flow
   /** Free to walk the smithy (no menu, no activity)? */
-  walking() { return this.view.mode === 'walk' && !this.activity && this.menus.mode === 'hidden'; }
+  walking() { return this.view.mode === 'walk' && !this.activity; }
 
   leave() {
     if (this.leaving) return;
@@ -142,20 +145,35 @@ export default class ForgeScene extends Scene {
   /** Called on Esc (capture phase). Return true if handled. */
   onEscape() {
     if (this.activity) return this.activity.onEscape ? this.activity.onEscape() : true;
-    if (this.menus.mode !== 'hidden') return this.menus.onEscape();
-    this.menus.main();
+    if (this.view.mode === 'dock') { this.board.close(); this.undock(); return true; }
+    this.board.open();
     return true;
+  }
+
+  /**
+   * Make something from the board: key = a pattern key (recipes.js). o: { quick (the brass stamp:
+   * quick work), sel (weapon metals), auto (test driver) }. Returns the run, or null if it can't.
+   */
+  startCraft(key, o = {}) {
+    if (this.activity) return null;
+    const pat = patternByKey(this.game.state, key, o.sel || this.board.sel);
+    if (!pat || !pat.ok) return null;
+    if (o.quick && forgeBook(this.game.state)[key] === undefined) o = { ...o, quick: false };
+    const run = new CraftRun(this, pat, o);
+    this.startActivity(run);
+    run.start();
+    return run;
   }
 
   /** Start an activity object ({update, onEscape, dispose}); menus are hidden while it runs. */
   startActivity(act) {
-    this.activity = act; // first, so closing the menu doesn't send the view back to walking
-    this.menus.hide();
+    this.activity = act;
+    this.board.showLabel(null);
     this.allowMenus = false;
     this.game.ui.setHints(null); // (the work shows what to do in pictures: no key legend)
   }
 
-  endActivity(next = 'main') {
+  endActivity(next = 'board') {
     if (this.activity) { try { this.activity.dispose?.(); } catch (e) { console.warn(e); } }
     this.activity = null;
     this.allowMenus = true;
@@ -165,20 +183,9 @@ export default class ForgeScene extends Scene {
     this.game.ui.setHints(null);
     this.paws.clear();
     this.rig.setTool('none');
-    if (next === 'smelt') this.menus.smeltList();
-    else if (next === 'plan') this.menus.plan();
-    else if (next === 'main') this.menus.main();
+    this.freezeLook = false;
+    if (next === 'board' || next === 'smelt' || next === 'plan') this.board.open();
     else this.undock();
-  }
-
-  /** Called by the menus when they open (dock at the station) or close (walk on). */
-  menuChanged(mode) {
-    if (this.activity) return;
-    // the menu panel sits on the left: turn a little so the station shows to its right
-    if (mode === 'smelt') this.dock('hearth', { dur: 0.7, side: 0.34 });
-    else if (mode === 'plan') this.dock('anvil', { dur: 0.7, side: 0.42 });
-    else if (mode === 'main') { if (this.view.mode === 'walk') this.dock('here'); }
-    else if (mode === 'hidden' && this.view.mode === 'dock') this.undock();
   }
 
   syncHud(force = false) {
@@ -187,7 +194,7 @@ export default class ForgeScene extends Scene {
       this.hud = want;
       if (this.game.scene === this || force) this.game.ui.setHudMode(want);
       if (want === 'deep') this.game.ui.setHints(this.game.ui.root && document.documentElement.classList.contains('is-touch') ? null
-        : '<span class="fg-nolig"><kbd>E</kbd> use · <kbd>1</kbd> smelt · <kbd>2</kbd> forge</span>');
+        : '<span class="fg-nolig"><kbd>E</kbd> use · <kbd>Q</kbd> pattern board</span>');
       else if (!this.activity) this.game.ui.setHints(null);
     }
   }
@@ -200,9 +207,11 @@ export default class ForgeScene extends Scene {
     // the hearth's body smelts; the coals on top get a poke (the box over them is met first)
     // (the stoke box reaches out over the hearth's lip: the hearth's solid stands taller than its coals)
     rig.add({ box: [fp.x - 0.36, fp.y - 0.02, fp.z - 0.22, fp.x + 0.36, fp.y + 0.36, 0.9], label: 'Stoke', enabled: free, action: () => this.stoke() });
-    rig.add({ box: [fp.x - 0.56, 0.2, 0.05, fp.x + 0.56, fp.y - 0.02, 0.9], label: 'Smelt', enabled: free, action: () => { this.game.audio.play('ui_click'); this.menus.smeltList(); } });
+    rig.add({ box: [fp.x - 0.56, 0.2, 0.05, fp.x + 0.56, fp.y - 0.02, 0.9], label: 'Smelt', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open('smelt'); } });
     const af = W.anvilFace;
-    rig.add({ box: [af.x - 0.2, 0.1, af.z - 0.75, af.x + 0.2, af.y + 0.08, af.z + 0.45], label: 'Forge', enabled: free, action: () => { this.game.audio.play('ui_click'); this.menus.plan(); } });
+    rig.add({ box: [af.x - 0.2, 0.1, af.z - 0.75, af.x + 0.2, af.y + 0.08, af.z + 0.45], label: 'Forge', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open('arms'); } });
+    const bp = this.board.group.position;
+    rig.add({ box: [bp.x - 0.45, bp.y - 0.34, 0, bp.x + 0.45, bp.y + 0.34, 0.25], label: 'Patterns', enabled: free, action: () => { this.game.audio.play('ui_click'); this.board.open(); } });
     const d = W.doorPos;
     rig.add({ box: [d.x - 0.4, 0, d.z - 0.12, d.x + 0.4, 1.25, d.z + 0.12], label: this.from === 'town' ? 'To town' : 'Home', enabled: free, action: () => this.leave() });
     rig.add({ x: W.barrelTop.x, y: W.barrelTop.y, z: W.barrelTop.z, r: 0.26, label: 'Barrel', enabled: free, action: () => {
@@ -613,11 +622,10 @@ export default class ForgeScene extends Scene {
     if (this.activity) {
       try { this.activity.update(dt); } catch (e) { console.error(e); this.game.reportError(e); this.activity = null; this.endActivity(); }
     } else {
-      this.menus.update(dt);
-      if (this.walking()) {
+      this.board.update(dt);
+      if (this.walking() && !this.game.ui.isPanelOpen()) {
         const inp = this.game.input;
-        if (inp.pressed('Digit1')) this.menus.smeltList();
-        else if (inp.pressed('Digit2')) this.menus.plan();
+        if (inp.pressed('KeyQ') || inp.pressed('Digit1') || inp.pressed('Digit2')) this.board.open();
       }
     }
     this.extraLight = Math.max(0, this.extraLight - dt * 14);
@@ -662,7 +670,7 @@ export default class ForgeScene extends Scene {
       until(name, max = 600, dt = 1 / 30) {
         for (let i = 0; i < max; i++) {
           const a = sc.activity;
-          if (name === 'idle' ? !a : name === 'docked' ? sc.docked : a && (a.step === name || a.phase === name || a.infPhase === name)) break;
+          if (name === 'idle' ? !a : name === 'docked' ? sc.docked : a && (a.step === name || a.phase === name)) break;
           sc.update(dt);
           sc.game.input.endFrame();
         }
@@ -670,75 +678,53 @@ export default class ForgeScene extends Scene {
       },
       /** Hold (true) or release the bellows. */
       pump(on = true) { sc.debugPump = !!on; },
-      /** Start smelting a recipe (default bronze) as if picked from the list. */
-      smelt(id = 'smelt_bronze') { return sc.menus.debugSmelt(id); },
-      /** Start forging: sel = { type, metal, infusion, gem } (defaults: first plan, best metal). */
-      forge(sel = {}) { return sc.menus.debugForge(sel); },
+      /** The board's patterns: { smelt: [], tools: [], arms: [] } of { key, kind, name, ok, why, best }. */
+      patterns() {
+        const P = patterns(sc.game.state, sc.board.sel);
+        return Object.fromEntries(Object.entries(P).map(([r, l]) => [r, l.map((p) => ({ key: p.key, kind: p.kind, name: p.name, ok: p.ok, why: p.why, best: p.best }))]));
+      },
+      /** Glide to the pattern board (focus: a pattern key to glow). */
+      board(row = null, focus = null) { sc.board.open(row, focus); },
+      /** Screen point of a pattern on the board (to click it). */
+      boardPoint(key) { return sc.board.screenOf(key); },
       /**
-       * Forge pieces (your first pick): forge one to the result, headless. o: { give (add missing inputs),
-       * score (force the final quality), q (quality of given ingots), run: false (only start it),
-       * blow: 'perfect' | 'good' | 'soft' | 'hard' | 0..1 (how every blow lands) }.
+       * Make a pattern (recipes.js keys: 'smelt_copper', 'pick_first', 'w.dagger.copper'), played by the
+       * test driver. o: { give (add what's missing), q (its quality), auto: 'perfect' | 'good' | 'poor'
+       * (default 'good'), quick (the brass stamp), sel ({ type: metal }), score (force 0..100),
+       * run: false (only start it) }. Returns { key, step, score, grade, n, made } or why not.
        */
-      part(id, o = {}) {
-        const st = sc.game.state, menus = sc.menus;
-        id = id || menus.pieceRows().find((r) => r.status === 'ready')?.id || menus.pieceRows().find((r) => r.status === 'locked')?.id;
-        if (!id) return 'no piece to forge';
+      craft(key, o = {}) {
+        const st = sc.game.state;
+        if (sc.activity) return 'busy: ' + sc.activity.step;
+        const sel = { ...sc.board.sel, ...(o.sel || {}) };
         if (o.give) {
-          const row = menus.pieceRows().find((r) => r.id === id);
-          for (const [iid, n] of Object.entries(row?.need || {})) { const miss = n - st.count(iid); if (miss > 0) st.addItem(iid, { n: miss, q: o.q ?? 80, spill: true }); }
+          const r = SMELTING.find((x) => x.id === key);
+          const need = r ? { ...r.inputs, coal: r.coal } : Object.fromEntries((patternByKey(st, key, sel)?.ins || []).map((x) => [x.id, x.n]));
+          if (!r && key.startsWith('w.')) { const [, type, metal] = key.split('.'); if (WEAPON_TYPES[type] && METALS[metal]) need[METALS[metal].ingot] = WEAPON_TYPES[type].ingots; }
+          for (const [iid, n] of Object.entries(need)) { const miss = n - st.count(iid); if (miss > 0) st.addItem(iid, { n: miss, q: o.q ?? 80, spill: true }); }
           st.data.energy = Math.max(st.data.energy || 0, 60);
         }
-        if (sc.activity) return 'busy: ' + (sc.activity.step || sc.activity.phase);
-        if (!menus.startPart(id)) return 'cannot forge ' + id + ': ' + menus.pieceRows().find((r) => r.id === id)?.why;
-        const a = sc.activity;
+        const pat = patternByKey(st, key, sel);
+        if (!pat) return 'no pattern ' + key;
+        if (!pat.ok) return 'cannot make ' + key + ': ' + pat.why;
+        const a = sc.startCraft(key, { sel, quick: !!o.quick, auto: o.run === false ? null : (o.auto || 'good') });
+        if (!a) return 'did not start ' + key;
         if (typeof o.score === 'number') a.forceScore = o.score;
-        if (o.run === false) return 'forging ' + id;
-        const blowAt = () => {
-          const b = o.blow ?? 'perfect';
-          if (typeof b === 'number') return b;
-          if (b === 'perfect') return (a.perfR[0] + a.perfR[1]) / 2;
-          if (b === 'good') return a.zoneR[0] + (a.zoneR[1] - a.zoneR[0]) * 0.1;
-          if (b === 'soft') return Math.max(0.05, a.zoneR[0] - 0.12);
-          return Math.min(0.99, a.zoneR[1] + 0.04);
-        };
-        for (let n = 0; n < 8000 && sc.activity === a && a.step !== 'result'; n++) {
-          const [w0, w1] = a.sim.workRange;
-          if (a.step === 'heat' && !a.moving) { a.sim.T = (w0 + w1) / 2; a.toAnvil(); }
-          else if (a.step === 'hammer' && !a.moving && sc.docked && !a.swing && !a.charge && !a.shaped) {
-            if (a.sim.T < w0 + 15) a.toFire(); else a.debugStrike(null, blowAt());
-          } else if (a.step === 'quench' && !a.busy && !a.plunged) { a.sim.T = (a.sim.quenchRange[0] + a.sim.quenchRange[1]) / 2; a.plunge(); }
-          sc.update(1 / 30); sc.game.input.endFrame();
-        }
-        for (let n = 0; n < 40; n++) { sc.update(1 / 30); sc.game.input.endFrame(); }
-        return { id, step: a.step, score: a.score, grade: a.grade?.g, blows: a.sim.blows.length, cracks: a.sim.cracks };
+        if (o.run === false) return 'making ' + key;
+        for (let n = 0; n < 4000 && sc.activity === a; n++) { sc.update(1 / 30); sc.game.input.endFrame(); }
+        for (let n = 0; n < 20; n++) { sc.update(1 / 30); sc.game.input.endFrame(); }
+        const r = a.result;
+        return { key, step: a.step, score: r?.score, grade: r?.grade?.g, n: r?.n, made: !!r, scores: a.scores };
       },
-      /** Forge pieces: strike now ('perfect' | 'good' | 'soft' | 'hard' | ring value 0..1). */
-      partStrike(kind = 'perfect') {
-        const a = sc.activity;
-        if (!a || !a.perfR) return false;
-        const v = typeof kind === 'number' ? kind : kind === 'perfect' ? (a.perfR[0] + a.perfR[1]) / 2 : kind === 'good' ? a.zoneR[0] + 0.01 : kind === 'soft' ? Math.max(0.05, a.zoneR[0] - 0.12) : Math.min(0.99, a.zoneR[1] + 0.04);
-        return a.debugStrike(null, v);
-      },
-      /** Forge pieces: their rows ({ id, name, status, why, need, have }). */
-      pieces() { return sc.menus.pieceRows(); },
-      /** Set the work's temperature (crucible, billet columns or finished blade). */
-      heatTo(T) { const a = sc.activity; if (!a) return false; if (a.sim && a.sim.T !== undefined && !Array.isArray(a.sim.T)) a.sim.T = T; else if (a.sim) a.sim.T = a.sim.T.map(() => T); if (a.weaponT !== undefined) a.weaponT = T; return true; },
-      /** Forging: carry the billet to the anvil / back to the fire. */
-      toAnvil() { sc.activity?.toAnvil?.(); },
-      toFire() { sc.activity?.toFire?.(); },
-      /** Forging: aim at a column and strike with power 0..1 (plays the swing). */
-      strike(col, power = 0.8) { return sc.activity?.debugStrike?.(col, power); },
-      /** Forging: raise the hammer over a column (held until release()). */
-      charge(col, t = 0.6) { return sc.activity?.debugCharge?.(col, t); },
-      release() { sc.activity?.release?.(); },
-      /** Forging: done shaping (skips the low-shape question). */
-      finishShaping() { const a = sc.activity; if (a && a.step === 'hammer') { a.view.hover = -1; a.go('grind'); } },
-      /** Forging: set the balance weight to level the blade and confirm. */
-      balance(confirm = true) { const a = sc.activity; if (!a || !a.bal) return false; a.balW = (a.bal.Wneed / a.bal.Wmax); if (confirm) { for (let i = 0; i < 40; i++) sc.update(1 / 30); a.busy = false; a.confirmBalance(); } return true; },
-      /** Forging: plunge into the quench barrel at temperature T (default: the middle of the window). */
-      quench(T) { const a = sc.activity; if (!a || a.step !== 'quench') return false; a.busy = false; a.weaponT = T ?? (a.m.quench[0] + a.m.quench[1]) / 2; a.plunge(); return true; },
-      /** Infusion: tap now. */
-      tap() { const a = sc.activity; if (a) a.debugTap = true; },
+      /** (older names) smelt a recipe / forge a weapon / forge a piece, played through. */
+      smelt(id = 'smelt_bronze', o = {}) { return sc.debug.craft(id, o); },
+      forge(sel = {}, o = {}) { return sc.debug.craft(`w.${sel.type || 'dagger'}.${sel.metal || 'copper'}`, o); },
+      part(id, o = {}) { return sc.debug.craft(id || nextPick(sc.game.state) || 'pick_first', { ...o, auto: o.blow === 'good' ? 'good' : o.blow === 'soft' || o.blow === 'hard' ? 'poor' : o.auto || 'perfect' }); },
+      /** Set the work's heat (the crucible while melting, the work after). */
+      heatTo(T) { const a = sc.activity; if (!a?.sim) return false; if (a.step === 'quench') a.qT = T; else if (a.step === 'hammer') a.workT = T; else a.sim.T = T; return true; },
+      /** Press (strike, plunge, go on) / hold (pump, pour) as the player would. */
+      press() { const a = sc.activity; if (a) a.autoPress = true; },
+      hold(on = true) { const a = sc.activity; if (a) a.autoHold = on === null ? undefined : !!on; },
       /** Walk mode: stand at (x, z) facing yaw/pitch. */
       place(x, z, yaw = 0, pitch = -0.2) { if (sc.view.mode === 'dock') sc.undock(); sc.rig.place(x, 0, z, yaw, pitch); sc.camOff.set(0, 0, 0); },
       /** Dock the view at a station (hearth, anvil, barrel, mold, grind, bench, reveal). */
@@ -746,9 +732,9 @@ export default class ForgeScene extends Scene {
       state() {
         const a = sc.activity;
         return {
-          view: sc.view.mode + (sc.view.name ? ':' + sc.view.name : ''), menu: sc.menus.mode, hud: sc.game.ui.hudMode,
-          activity: a ? (a.step || a.phase) : null, T: a?.sim ? Math.round(Array.isArray(a.sim.T) ? a.sim.meanT() : a.sim.T) : undefined,
-          shape: a?.sim?.accuracy ? +(typeof a.sim.accuracy === 'function' ? a.sim.accuracy() : a.sim.accuracy).toFixed(2) : undefined,
+          view: sc.view.mode + (sc.view.name ? ':' + sc.view.name : ''), menu: sc.board.isOpen ? 'board' : 'hidden', hud: sc.game.ui.hudMode,
+          activity: a ? a.step : null, T: a?.sim ? Math.round(a.step === 'hammer' ? a.workT : a.step === 'quench' ? a.qT : a.sim.T) : undefined,
+          pattern: a?.pat?.key, fill: a?.fill !== undefined ? +a.fill.toFixed(2) : undefined, blows: a?.blows?.length,
           air: +sc.fire.air.toFixed(2), tool: sc.rig.vm?.kind, paws: [sc.paws.mode('L'), sc.paws.mode('R')],
         };
       },

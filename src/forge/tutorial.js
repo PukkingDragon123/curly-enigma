@@ -8,7 +8,7 @@
 // The scene calls event(name, data) from the activities ('step', 'strike', 'melt', 'ingot',
 // 'result') and update(dt) every frame; its debug: scene.lesson.debug.
 // The pickaxe lesson (forge { ..., pick: true }, stage 'pick'): before any mining, you forge your own
-// pick (the forge piece pick_first: heat, hammer, quench; src/forge/parts.js). He gives the copper;
+// pick (the forge piece pick_first: melt, pour, hammer, quench; src/forge/craft.js). He gives the copper;
 // the piece's 'piece' event emits lesson { step: 'pick_done' }, moves the lesson on to 'mine' and
 // sends you home (where he walks you to the lift). The pick on your belt unlocks the hotbar and the
 // touch dig button (ui.unlock: src/ui/Onboard.js UNLOCKS).
@@ -193,10 +193,10 @@ export class ForgeLesson {
     this.endCine();
     if (this.sc.game.scene !== this.sc || this.stage !== 'intro') return;
     // already at it before he'd finished talking
-    if (this.sc.activity) { this.stage = this.sc.activity.r ? 'smeltMenu' : 'forge'; return; }
+    if (this.sc.activity) { this.stage = this.sc.activity.pat?.kind === 'smelt' ? 'smeltMenu' : 'forge'; return; }
     if (st.count('copper_ingot') > 0 && st.count('copper_ore') < 2) { this.toForging(true); return; }
     this.stage = 'smeltMenu';
-    this.sc.menus.smeltList();
+    this.sc.board.open('smelt', 'smelt_copper');
     this.gesture('point', 1.8);
     this.cue('Smelt the copper');
   }
@@ -216,14 +216,14 @@ export class ForgeLesson {
     if (this.sc.view?.mode === 'walk' && !this.sc.activity) this.sc.dock?.(this.introDock(), { dur: 3.4 });
     await this.wait(1.0);
     if (!this.cut) await this.wakeFire();
-    if (!this.cut) await this.say('Two <b>copper ingots</b>. Heat, hammer, cool: a pick.', 'happy', { wait: true });
+    if (!this.cut) await this.say('Two <b>copper ingots</b>. Melt, pour, hammer, cool: a pick.', 'happy', { wait: true });
     this.endCine();
     if (this.sc.game.scene !== this.sc || this.stage !== 'intro') return;
     this.stage = 'pick';
-    if (!this.sc.activity && !this.sc.menus.startPart('pick_first')) {
-      // (can't be made: say why, and let you try again from the menu)
-      if (this.sc.view?.mode === 'dock' && !this.sc.activity && this.sc.menus.mode === 'hidden') this.sc.undock?.();
-      this.say('Hm. Something\'s not right with the fire. Try the <b>parts</b> page of the forge book.', 'worried', { dur: 5 });
+    if (!this.sc.activity && !this.sc.startCraft('pick_first')) {
+      // (can't be made: say why, and let you try again from the pattern board)
+      this.sc.board.open('tools', 'pick_first');
+      this.say('Hm. Something\'s not right with the fire. Pick it off the <b>board</b>.', 'worried', { dur: 5 });
     }
   }
 
@@ -380,10 +380,10 @@ export class ForgeLesson {
     seen.add(step);
     void run;
     if (step === 'heat') this.show('pump', 'Hold to pump');
-    else if (step === 'hammer') this.show('hammer', 'Hold, then let go', 3.2);
+    else if (step === 'hammer') this.show('hammer', 'Strike as it closes', 3.2);
     else if (step === 'grind') this.show('grind', 'Hold it steady');
     else if (step === 'balance') this.show('balance', 'Drag till level');
-    else if (step === 'quench') this.show('quench', 'Q to plunge');
+    else if (step === 'quench') this.show('quench', 'Plunge in the gold');
   }
 
   /** The pick lesson: he shows each forging step (heat, hammer, quench) as it comes up. */
@@ -397,7 +397,7 @@ export class ForgeLesson {
     } else if (step === 'hammer') {
       if (seen.has('p-hammer')) return;
       seen.add('p-hammer');
-      this.show('hammer', 'Let go in green', 3.2);
+      this.show('hammer', 'Strike as it closes', 3.2);
     } else if (step === 'quench') {
       if (seen.has('p-quench')) return;
       seen.add('p-quench');
@@ -412,12 +412,8 @@ export class ForgeLesson {
   toForging(skipLine = false) {
     this.stage = 'planMenu';
     this.highlight = 'dagger';
-    const m = this.sc.menus;
-    m.sel.type = 'dagger';
-    m.sel.metal = 'copper';
-    m.sel.infusion = null;
-    m.sel.gem = null;
-    m.plan();
+    this.sc.board.sel.dagger = 'copper';
+    this.sc.board.open('arms', 'w.dagger.copper');
     if (!skipLine) this.say('An ingot. Now a <b>dagger</b>.', 'proud', { key: 'step', dur: 4 });
     this.gesture('point', 1.6);
     this.cue('Forge a dagger');
@@ -454,31 +450,19 @@ export class ForgeLesson {
       r.update(dt);
       this.demo?.apply(dt);
     }
-    if (this.stage === 'smeltMenu' && a && a.r) {
+    if (this.stage === 'smeltMenu' && a && a.pat?.kind === 'smelt') {
       this.stage = 'smelt';
       this.said = 0;
       this.show('pump', 'Hold in the band');
     }
-    if (this.stage === 'smelt' && a && a.sim && a.r) {
+    if (this.stage === 'smelt' && a && a.sim && a.pat?.kind === 'smelt') {
       const sim = a.sim;
       if (sim.overheat) this.remark('slag', 'Too hot. Let go, you\'re making slag.', 'worried', 5);
       else if (sim.inBandNow && !this.cool.inBand) { this.cool.inBand = this.t; this.say('There! Hold it.', 'happy', { key: 'remark', dur: 4 }); }
       else if (sim.started && !sim.inBandNow && sim.T < sim.band[0] - 120 && !sc.fire.pumping && a.elapsed > 4) this.remark('pump', 'Long, steady pulls. The fire wants air.', 'stern', 7);
     }
-    if (this.stage === 'smelted' && !a && sc.menus.mode !== 'plan') this.toForging();
-    if (this.stage === 'forge' && a && a.step === 'heat' && a.sim) {
-      const T = a.sim.meanT(), w = a.sim.workRange;
-      if (T >= w[0] && !this.cool.workHot) {
-        this.cool.workHot = this.t;
-        this.say('<b>Working heat!</b> Anvil!', 'happy', { key: 'remark', dur: 4 });
-        if (!(this.taught ||= new Set()).has('anvil')) { this.taught.add('anvil'); this.gesture('point', 1.4); this.cue('E to the anvil'); }
-      }
-      if (T < w[0] - 60) this.cool.workHot = undefined;
-    }
-    if (this.stage === 'forge' && a && a.step === 'hammer' && a.sim) {
-      const T = a.sim.meanT(), w = a.sim.workRange;
-      if (T < w[0] - 40) this.remark('cooling', 'Cooling off. Back in the coals.', 'calm', 9);
-    }
+    if (this.stage === 'smelted' && !a) this.toForging();
+    if (this.stage === 'forge' && a && a.step === 'hammer' && a.misses >= 2) this.remark('late', 'Strike <b>as the ring meets the glow</b>.', 'calm', 9);
     if (this.stage === 'leave' && !a) {
       this.stage = 'gone';
       this.later(2.2, () => { if (!sc.leaving) sc.leave(); });
