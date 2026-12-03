@@ -102,6 +102,29 @@ export function refine(p, o = {}) {
         touched[y * W + x] = t;
       }
 
+  // 1b. stitches (wave 22 restore): a lone thread pixel (or a two-pixel dash) sewn through leather or
+  // wood becomes a fine slanted stitch: thread on one diagonal, the needle holes in shadow on the other
+  if (o.stitch !== false) {
+    const isThread = (c) => { const [h, sat, v] = hsv(c); return v > 0.66 && sat < 0.42 && h >= 20 && h <= 62; };
+    const TH = new Uint8Array(W * H);
+    for (let j = 0; j < W * H; j++) TH[j] = K[j] >= 255 * 16777216 && isThread(C[j]) ? 1 : 0;
+    const thAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : TH[y * W + x]);
+    const hide = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H || K[y * W + x] < 255 * 16777216) return 0; const m = matOf(C[y * W + x], brown); return m === LEATHER || m === WOOD ? C[y * W + x] : 0; };
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const j = y * W + x;
+        if (!TH[j] || !flat[j]) continue;
+        const nTh = thAt(x - 1, y) + thAt(x + 1, y) + thAt(x, y - 1) + thAt(x, y + 1);
+        if (nTh > 1) continue;
+        const hs = [hide(x - 1, y), hide(x + 1, y), hide(x, y - 1), hide(x, y + 1)].filter(Boolean);
+        if (hs.length < 2) continue;
+        const c = C[j], hole = dark(hs[0], 0.35), fx = x * 2, fy = y * 2;
+        put(fx, fy + 1, light(c, 0.2)); put(fx + 1, fy, c);
+        put(fx, fy, hs[0]); put(fx + 1, fy + 1, hole);
+        touched[j] = 1;
+      }
+  }
+
   // 2. material
   if (o.detail === false) return p;
   const amt = o.amount ?? 1;

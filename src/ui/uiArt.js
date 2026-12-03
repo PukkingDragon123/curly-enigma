@@ -210,7 +210,7 @@ export function art(key, fn, o) {
   if (!cache.has(key)) {
     let url = '', r = 1;
     const prev = Px.R;
-    Px.R = o?.res ?? ART_RES;
+    Px.R = ART_RES; // (wave 22 restore, the player: "high-res": every piece at 2 fine px per art px; o.res is ignored)
     try {
       const p = fn();
       r = p.r || 1;

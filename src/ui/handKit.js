@@ -72,11 +72,11 @@ function rowsOf(name) {
   return Array.isArray(m) ? m : m.rows;
 }
 
-/** Paint a map into a 1× Px. recolor: { ch: ch } or a RECOLOR key; flip: 'h' | 'v' | 'hv'. */
+/** Paint a map into a Px (at Px.R: 2× inside uiArt's art()). recolor: { ch: ch } or a RECOLOR key; flip: 'h' | 'v' | 'hv'. */
 export function kitPx(name, recolor = null, flip = '') {
   const rows = rowsOf(name), w = rows[0].length, h = rows.length;
   const rc = typeof recolor === 'string' ? RECOLOR[recolor] : recolor;
-  const p = new Px(w, h, 1);
+  const p = new Px(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let ch = rows[y][x];
     if (ch === '.' || ch === ' ') continue;
@@ -92,7 +92,7 @@ export function tileFrom(layout, recolor = null) {
   const cell = (c) => (Array.isArray(c) ? c : [c, '', null]);
   const first = rowsOf(cell(layout[0][0])[0]);
   const cw = first[0].length, ch = first.length;
-  const p = new Px(cw * layout[0].length, ch * layout.length, 1);
+  const p = new Px(cw * layout[0].length, ch * layout.length);
   layout.forEach((row, j) => row.forEach((c, i) => { const [n, f, r] = cell(c); p.blit(kitPx(n, r || recolor, f || ''), i * cw, j * ch); }));
   return p;
 }
@@ -168,7 +168,7 @@ export const KIT_ASSETS = {
 // ---------------------------------------------------------------- the manuscript kit (tomeArt.js asks here first)
 const V4 = [['paperA', 'paperB', ['paperA', 'h'], ['paperB', 'v']], [['paperB', 'h'], ['paperA', 'v'], 'paperB', 'paperA'],
   [['paperA', 'hv'], 'paperB', 'paperA', ['paperB', 'h']], ['paperB', ['paperA', 'h'], ['paperB', 'v'], 'paperA']];
-const stack = (name, flip = '') => { const a = kitPx(name, null, flip), p = new Px(a.w, a.h * 2, 1); p.blit(a, 0, 0); p.blit(kitPx(name, null, flip + 'v'), 0, a.h); return p; };
+const stack = (name, flip = '') => { const a = kitPx(name, null, flip), p = new Px(a.w, a.h * 2); p.blit(a, 0, 0); p.blit(kitPx(name, null, flip + 'v'), 0, a.h); return p; };
 export const TOME_KIT = {
   vellum: () => tileFrom(V4),
   vellumDk: () => tileFrom(V4.slice(0, 3).map((r) => r.slice(0, 3)), { c: 's', C: 'c', s: 't' }),
@@ -194,7 +194,7 @@ export const capKit = (field) => kitPx('capField', FIELD[field] || {});
 export function mapPx(rows, recolor = null, flip = '') {
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
   const rc = typeof recolor === 'string' ? RECOLOR[recolor] : recolor;
-  const p = new Px(w, h, 1);
+  const p = new Px(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < rows[y].length; x++) {
     let ch = rows[y][x];
     if (ch === '.' || ch === ' ') continue;

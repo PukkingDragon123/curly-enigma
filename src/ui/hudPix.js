@@ -63,13 +63,13 @@ export function paint(p, rows, ox = 0, oy = 0, extra) {
   return p;
 }
 const width = (rows) => rows.reduce((w, r) => Math.max(w, r.length), 0);
-/** A map painted into a new raster, at one fine pixel per art pixel. */
+/** A map painted into a new raster (at Px.R: inside art() that's ART_RES fine pixels per art pixel). */
 export function pixPx(rows, extra) {
-  const p = new Px(width(rows), rows.length, 1);
+  const p = new Px(width(rows), rows.length);
   return paint(p, rows, 0, 0, extra);
 }
 /** A cached data URL of a map (drawn once). */
-export const pix = (key, rows, extra) => art('hp:' + key, () => pixPx(typeof rows === 'function' ? rows() : rows, extra), { res: 1, refine: false });
+export const pix = (key, rows, extra) => art('hp:' + key, () => pixPx(typeof rows === 'function' ? rows() : rows, extra), { brown: 'leather' }); // (wave 22 restore: high density, 2 fine px per art px, finished by pxFine's refine)
 /** Swap letters in a map: recolor(rows, { g: 'w', G: 'r' }). */
 export const recolor = (rows, map) => rows.map((r) => r.replace(/./g, (ch) => (ch in map ? map[ch] : ch)));
 /** A map mirrored left ↔ right (a matching part on the other side). */
