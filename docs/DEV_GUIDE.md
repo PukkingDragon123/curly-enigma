@@ -191,20 +191,34 @@ Everything (2D pixel art, voxel models, UI, FX) follows one recognizable style:
 - **Shapes:** chunky, hand-carved and a little lopsided. Exaggerated proportions; nothing perfectly symmetric or perfectly round. Silhouettes first.
 - **Voxel 3D:** a carved-toy feel. Chunky readable forms, 3–5 step ramps per material, baked AO, warm key light and cool plum fill. Detail is concentrated where the eye goes (faces, hands, edges, focal props); quiet areas stay quiet. No speckle-noise dithering.
 - **ONE CONSISTENT 2D STYLE: medium-res, Stardew-like, but our own.** The player says the art is "very very inconsistent". Every 2D asset must look as if one artist drew it:
-  - **Resolution grid:** item icons 24×24, small HUD glyphs 16×16, HUD objects and portraits 32–48, panel frame tiles 16×16 nine-slice. Everything is integer-scaled by the one shared CSS `--px` (3px at 720p, 4px at 1080p; do not change it). No mixed pixel sizes on screen.
+  - **Resolution grid (SUPERSEDED by "Direction v2" below):** item icons 24×24, small HUD glyphs 16×16, HUD objects and portraits 32–48, panel frame tiles 16×16 nine-slice. Everything is integer-scaled by the one shared CSS `--px` (3px at 720p, 4px at 1080p; do not change it). No mixed pixel sizes on screen.
   - **Shared palette:** one master palette in `src/ui/palette.js` (about 48 colours, warm and hand-picked, plum darks, cream lights). Every 2D asset uses it, and the item-icon renders get palette-snapped to it.
   - **Shared line rules:** 1px dark-plum outline, lighter outline on lit edges, top-left light, 3–4 tone ramps, hand-placed highlight pixels.
   - **No lazy assets and no simple shapes, ever:** no plain rectangles, circles or flat-filled boxes as art; every frame, button, bar and icon has a designed silhouette, texture marks and character.
   - **Item icons are rendered from the item's real 3D model,** but made to look 2D: a low-res ortho render at the 24 px grid, palette-snapped, with the outline added, so they match the hand-drawn set. They're interactive: a wobble or tilt on hover, a bounce on pickup, and a squash in the slot.
 - **HAND-DRAWN FIRST (the player: "make it feel hand-drawn, not AI at all").** The AI look comes from procedural noise, gradients, glow and detail spread evenly everywhere. Hand-made pixel art is the opposite:
   - **Author key 2D art by hand as pixel maps** (string grids plus a small named palette, like `src/bookends/logo.js` GLYPHS). This covers icons, HUD objects, portraits, frames, posters and map vignettes. Code may only tile, recolour or animate them. No per-pixel random noise, no procedural "texture" fills, no smooth gradients.
-  - **Small canvases, big pixels.** Icons are 16–24 px, HUD objects 24–48 px, scaled by integer only. Less resolution, more intent.
+  - **(SUPERSEDED by "Direction v2": now twice the pixel density)** **Small canvases, big pixels.** Icons are 16–24 px, HUD objects 24–48 px, scaled by integer only. Less resolution, more intent.
   - **Limited palette.** 4–6 colours per sprite and about 32 for the whole game. Every pixel is chosen; anti-aliasing is placed by hand only on curves.
   - **Clean clusters and deliberate lines.** Even 1px outlines with no jaggies or doubles; shapes made of clear pixel clusters, not speckle.
   - **Imperfect on purpose.** Slight wobble in lines, uneven hand-cut edges and asymmetry, like ink on paper.
   - **Restraint.** Fewer details, placed where they matter. Empty space is fine. If in doubt, remove it.
   - **Voxels too.** Flat colour per material area (2–3 tones), clean planes, and shapes modelled on purpose; no noise jitter on every voxel.
 - **Avoid (AI tells):** bloom halos and glow on everything, rainbow saturation, generic gold-filigree UI-kit frames, random sparkles, perfectly symmetric icon compositions, uniform noise detail, plastic gloss, stock fantasy motifs.
+
+## Direction v2 (Dec 2026, from the player, binding; overrides anything above that conflicts)
+The player rated the game 3/10 and the UI 2/10: "low resolution", "empty", "a big mess", "level design so bad", "picking up stuff and cooking is bad". The target is a polished, playable game: **Minecraft (craft and place) + a dungeon-crawler mine loop + Stardew (town, NPCs, house, gentle progression)**. Not overcomplicated.
+- **Resolution: high-res, hand-crafted pixel art.** Same on-screen sizes as before, but twice the pixel density: one art pixel = half of `--px` (2 screen px at 1080p). Grid: item icons 48×48, glyphs 32×32, HUD objects and portraits 64–96, frame tiles 32×32 nine-slice. Same rules otherwise: hand-authored, the shared palette (it may grow), plum outlines, woodcut hatching, no gradients or noise. Leather, wood and paper surfaces must be richly textured by hand: stitching, grain, wear, scuffs, rivets. Never empty, flat or bare.
+- **The 3D game must look high-res too.** No blurry or low internal render resolution. Voxel surfaces get detailed, hand-made 2D pixel textures (stone strata, wood grain, ore veins, plank seams, mortar), not flat colour per voxel.
+- **Held items are full 3D models** in first person (every item, not 2D sprites on a card). Slot icons stay 2D, rendered from those models.
+- **No build mode / Builder's Hammer.** Instead:
+  - **Minecraft-style craft and place.** Craft at a workbench (and simple recipes in the backpack). Placeable items (torches, chests, furniture, ladders, blocks, workstations) are put down straight from the hotbar with right-click, with a ghost preview, and picked back up.
+  - **Stardew-style house upgrades.** A construction crew in town takes orders from a top-down blueprint UI (a hand-drawn plan of the house): expand, add rooms, clean up, renovate. Orders cost gold and materials and take a day or so.
+- **House: much smaller and cosier**, remade with much more detail, and a remade entrance. Its **front door opens straight onto the town**: walk out to buy and sell. No long walks.
+- **Mine: dungeon-crawler floors.** Hand-designed-feeling layouts (rooms, corridors, landmarks, secrets), enemies, loot, a clear way down, and checkpoints. Good level design: readable, varied, a reason to explore.
+- **Progression: cool, simple, legible.** Each NPC and town building has a clear purpose. The skill tree shows up later, once you've earned it, not at the start.
+- **Mine map** (the lift's cave map): full 3D, seen from the side, as a detailed diorama with chibi versions of the mole, NPCs and creatures.
+- **Picking things up and cooking must feel great:** satisfying, quick and readable.
 
 ## Debug switches (URL query)
 - `?voxrule=0`: turn off the size-based voxel resolution rule (src/gfx/voxRes.js) for A/B shots.
