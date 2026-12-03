@@ -219,6 +219,8 @@ The player rated the game 3/10 and the UI 2/10: "low resolution", "empty", "a bi
 - **Progression: cool, simple, legible.** Each NPC and town building has a clear purpose. The skill tree shows up later, once you've earned it, not at the start.
 - **Mine map** (the lift's cave map): full 3D, seen from the side, as a detailed diorama with chibi versions of the mole, NPCs and creatures.
 - **Picking things up and cooking must feel great:** satisfying, quick and readable.
+- **UI is a full 3D interactive scene** (player, Dec 2026). Big panels are no longer flat 2D overlays. They become 3D, touchable scenes rendered high-res: the backpack is an open 3D leather pack or bench with the items as real 3D models you pick up, drag and drop; the forge and cooking are done on the 3D stations themselves; shops are 3D counters; the book is a 3D book whose pages turn. Flat 2D is kept only for the small always-on HUD, and that's at high res (see above). Items are high-res everywhere.
+- **House:** keep the old house's level of detail and charm and make it better. Smaller and tighter is fine, but never plainer than the old one.
 
 ## Debug switches (URL query)
 - `?voxrule=0`: turn off the size-based voxel resolution rule (src/gfx/voxRes.js) for A/B shots.
