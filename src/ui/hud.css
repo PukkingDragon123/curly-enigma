@@ -494,3 +494,6 @@ kbd { --kp: var(--px); line-height: calc(var(--px) * 4); }
 .pack.full .pack-tag { color: #fff0d2; border-image-source: var(--h-plaque); background: #8a2a1e; }
 #ui .belt .stam-dock.docked.show { margin-top: calc(var(--px) * 24); }
 #ui.panel-open .belt-label { visibility: hidden; }
+/* wave 22 final: one hotbar. While the backpack is open its own belt row is the hotbar, so the HUD's
+   belt steps aside (no second row peeking under the pack) */
+#ui:has(.overlay .bp-panel) .hud .belt { visibility: hidden; }

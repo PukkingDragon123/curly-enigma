@@ -249,6 +249,12 @@ export class QuestMarks {
       const s = Math.min((cx - m) / Math.max(1e-3, Math.abs(dx)), (cy - m) / Math.max(1e-3, Math.abs(dy)));
       x = cx + dx * s; y = cy + dy * s;
       ang = Math.atan2(dy, dx);
+    } else {
+      // keep the crosshair clear: a target near the middle gets its marker pushed out to a ring round it
+      const cx = W / 2, cy = H / 2, R = H * 0.13;
+      let dx = x - cx, dy = y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d < R) { if (d < 1) { dx = 0; dy = -1; } const k = R / Math.max(1, Math.hypot(dx, dy)); x = cx + dx * k; y = cy + dy * k; }
     }
     this.way.hidden = false;
     this.way.classList.toggle('edge', !onScreen);

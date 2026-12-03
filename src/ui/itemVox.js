@@ -34,6 +34,13 @@ function flatOf(key) {
   return iconURL(key);
 }
 
+/** The icon of a key rendered at exactly `size` CSS px (device px: crisp, never resampled), else the atlas one. */
+function sizedOf(key, size) {
+  if (!size) return flatOf(key);
+  const dpr = Math.max(1, Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
+  try { return IR.iconSized(key, Math.round(size * dpr)) || flatOf(key); } catch { return flatOf(key); }
+}
+
 // ------------------------------------------------------------------ the rendered icons
 const toIR = (k) => (k.startsWith('w:') ? 'w.' + k.slice(2).split(':').join('.') : k);
 const toPA = (k) => (k.startsWith('w.') ? 'w:' + k.slice(2).split('.').join(':') : k);
@@ -191,10 +198,10 @@ export const itemVox = {
   },
   ready() { return true; },
   wkey,
-  src(id) { return isKey(id) ? flatOf(id) : ''; },
+  src(id, size) { return isKey(id) ? sizedOf(id, size) : ''; },
   weapon(type, metal, infusion) { return weaponIconURL(type, metal, infusion); },
-  stack(s) { return !s ? '' : s.w ? weaponIconURL(s.w.type, s.w.metal, s.w.infusion) : isKey(s.id) ? iconURL(s.id) : ''; },
-  fromIcon(url) { return url; },
+  stack(s, size) { return !s ? '' : s.w ? sizedOf(wkey(s.w.type, s.w.metal, s.w.infusion), size) : isKey(s.id) ? sizedOf(s.id, size) : ''; },
+  fromIcon(url, size) { const k = size ? this.keyOf(url) : null; return k && isKey(k) ? sizedOf(k, size) : url; },
   keyOf(url) {
     if (typeof url !== 'string') return null;
     const k = iconKeyOf(url);

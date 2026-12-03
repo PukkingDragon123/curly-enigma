@@ -847,7 +847,7 @@ html.is-touch .bp-hot .inv-slot .k { display: none; }
    (book, gold, savings, day and snacks live on the HUD or in the pockets); the trunk sits beside it at
    home. One art pixel = one --px, as v30. ---------- */
 @media (min-width: 641px) and (min-height: 501px) {
-  html:root:root { --inv-slot: calc(var(--px) * 21); --inv-item: calc(var(--px) * 17); --rack-item: calc(var(--px) * 12); --inv-side: 0px; }
+  html:root:root { --inv-slot: calc(var(--px) * 21); --inv-item: calc(var(--px) * 22); --belt-item: var(--belt-loop); --rack-item: calc(var(--px) * 12); --inv-side: 0px; }
   .bp { height: min(calc(100vh - 16px - var(--sat) - var(--sab)), calc(var(--px) * 190)); }
   .bp-pack .inv-slot.pocket, .bp-pack .inv-slot.sewn, .bp-tgrid .inv-slot.trunk { border-width: calc(var(--px) * 3); border-image-width: calc(var(--px) * 3); }
   .bp-pack .inv-slot.sewn::after { inset: calc(var(--px) * -3); }
