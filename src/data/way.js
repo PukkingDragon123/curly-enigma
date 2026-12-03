@@ -28,8 +28,8 @@ export const CARD = Object.fromEntries(WAY_CARDS.map((c) => [c.id, c]));
  * index `station`), tougher than its kind, and drops its heart once. Existing species only.
  */
 export const WARDENS = {
-  clay: { id: 'clay', kind: 'golem', name: 'Clay Warden', station: 2, hp: 3.2, heart: 'clay_heart', after: 'clayworks' },
-  grotto: { id: 'grotto', kind: 'crystal_golem', name: 'Grotto Warden', station: 3, hp: 1.8, heart: 'grotto_heart', after: 'grotto' },
+  clay: { id: 'clay', kind: 'golem', name: 'Clay Warden', floor: 10, station: 2, hp: 3.2, heart: 'clay_heart', after: 'clayworks' },
+  grotto: { id: 'grotto', kind: 'crystal_golem', name: 'Grotto Warden', floor: 15, station: 3, hp: 1.8, heart: 'grotto_heart', after: 'grotto' },
 };
 
 // ---------------------------------------------------------------- state helpers

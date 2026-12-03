@@ -7,6 +7,7 @@
 // the underground, layer by layer (liftLayers.js), each with a Dive button to its nearest stop.
 import { ZONES } from '../data/zones.js';
 import { openLiftLayers } from './liftLayers.js';
+import { floorStops, mineData } from '../data/floors.js';
 
 /** A mine lift that has to be unlocked down there before it's a stop (not the entrance, not the town shaft's stations). */
 const needsUnlock = (id) => /^L\d/.test(id) && id !== 'L0';
@@ -54,12 +55,18 @@ export function unlockLift(st, id) {
   return true;
 }
 /** Lifts found but not unlocked yet. */
-export function lockedLifts(st) { return liftState(st).filter((l) => l.on === false).map((l) => ({ ...l, desc: 'Locked: ring its bell down there to unlock it.' })); }
+export function lockedLifts(st) { if (st.flag('prologue')) return []; return liftState(st).filter((l) => l.on === false).map((l) => ({ ...l, desc: 'Locked: ring its bell down there to unlock it.' })); }
 
 /** Every place the mole can ride to: home, Deep Town (once reached), mine lifts found. */
 export function liftDestinations(st) {
   const out = [{ id: 'home', name: 'Home', desc: "Old Star's cave. Forge, hearth, your bed.", depth: 0, zone: 0 }];
   if (st.flag('escaped')) out.push({ id: 'town', name: 'Deep Town', desc: 'Shops, the assay office and the Surface Express.', depth: 15, zone: 1 });
+  // (wave 22) past the lessons the mine is floors: the lift stops at the entrance and every fifth floor you've reached
+  if (st.flag('prologue')) {
+    const deepest = mineData(st).deepest;
+    for (const s of floorStops(st)) out.push({ ...s, desc: `${ZONES[s.zone]?.name || 'The Deep'} · ${s.depth} m${s.floor === 1 ? ' · the way in' : ''}${deepest > s.floor ? ` · deepest so far: floor ${deepest}` : ''}` });
+    return out;
+  }
   for (const l of liftState(st).slice().sort((a, b) => a.depth - b.depth)) if (l.on !== false) out.push({ ...l, desc: ZONES[l.zone]?.desc || 'A lift you found down in the rock.' });
   return out;
 }

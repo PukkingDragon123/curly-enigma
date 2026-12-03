@@ -163,7 +163,7 @@ export class Spawner {
     this.kaijuT = (this.kaijuT ?? 25) - dt;
     if (this.kaijuT > 0) return;
     this.kaijuT = rand(10, 18);
-    if (m.safe || -pl.pos.y < 18 || m.list.some((e) => e.alive && e.info.kaiju)) return;
+    if (m.floorMode || m.safe || -pl.pos.y < 18 || m.list.some((e) => e.alive && e.info.kaiju)) return;
     const kinds = KAIJU_KINDS.filter((k) => m.species(k)?.zones?.includes(m.zone));
     if (!kinds.length || Math.random() > 0.5) return;
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
@@ -251,7 +251,13 @@ export class Spawner {
     const zone = m.zone;
     const lv = this.level(pl.pos.y);
     this.spawnT = zone === 1 ? rand(22, 40) : rand(6, 12) * (1.15 - (lv - zone) * 0.3);
+    // (wave 22) a floor of the mine has its den; a wanderer now and then keeps the halls from going quiet
+    if (m.floorMode) this.spawnT = rand(28, 45);
     if (m.time < (GRACE[zone] ?? 10) || m.safe) return;
+    if (m.floorMode) {
+      const A = m.plan.floor?.arrive, p = pl.pos;
+      if (A && Math.hypot(p.x - A.x, p.z - A.z) < 9) return; // (the arrival stays calm)
+    }
     if (zone === 1) {
       const W = m.owner?.W ?? 10, D = m.owner?.D ?? 8;
       if (Math.hypot(pl.pos.x - W / 2, pl.pos.z - D / 2) < 16 || pl.pos.y > -3) return; // the first steps stay peaceful
@@ -259,7 +265,7 @@ export class Spawner {
     const groups = new Set();
     for (const e of m.list) if (e.alive && !e.nest && !e.passive && !e.info.grazer) groups.add(e.group || e);
     const dino = this.isDino(pl.pos.x, pl.pos.y, pl.pos.z);
-    const cap = (WANDER_CAP[zone] ?? 2) + (dino ? 1 : 0);
+    const cap = m.floorMode ? (dino ? 2 : 1) : (WANDER_CAP[zone] ?? 2) + (dino ? 1 : 0);
     if (groups.size >= cap || m.alive() >= m.maxAlive - 1) return;
     let [kind, , minD] = pick(dino ? DINO : WANDER[zone] || WANDER[1]);
     if (minD && -pl.pos.y < minD) kind = (WANDER[zone] || WANDER[1])[0][0];

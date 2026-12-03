@@ -19,6 +19,7 @@ import { buildNetwork, netDensity, GROTTO, CAVERN, vaultAt, lakeDist } from './g
 import { VAULT_BANDS, dressVaults, stampFalls, stampClusters, makeColumns, vaultColumns, vaultSolid, makeCluster } from './gen/vaults.js';
 import { planVeins, stampVeins, GEMS as VEIN_GEMS, RARE as VEIN_RARE } from './gen/veins.js';
 import { RELIC_IDS } from './ruins/relics.js';
+import { makeFloorPlan, floorDensity } from './floors/layout.js'; // (wave 22) the mine's floors
 
 export const CS = 32; // chunk size (voxels)
 const SCATTER_KEEP = 0.3, SCATTER_KEEP_GEM = 0.5; // share of the scattered ore drawn that is kept (ChunkGen.scatter)
@@ -48,6 +49,7 @@ export function revivePlan(plan) { plan.noise = planNoise(plan.seed); return pla
 
 /** Build the plan (deterministic for a seed). opts: { W, D, tunnels: [{wall, t}] } */
 export function makePlan(seed, opts = {}) {
+  if (opts.floor) return makeFloorPlan(seed, opts.floor, opts); // (wave 22) a floor of the mine (floors/layout.js)
   const rng = makeRng(seed);
   const W = opts.W || 10, D = opts.D || 8;
   const plan = {
@@ -497,6 +499,7 @@ const NS = CS / S + 1; // 9 samples per axis
  * the rock's grain at the walls. The ground near the surface stays solid.
  */
 export function caveDensity(p, x, y, z) {
+  if (p.floor) return floorDensity(p, x, y, z);
   const depth = -y;
   if (depth < 2.5) return -1;
   const [n0, n1, n2, n3] = p.noise;
@@ -545,6 +548,7 @@ export function underLake(p, x, y, z, up = 0.3, reach = 1.7) {
 
 /** How much of dinosaur country a point is in (0..1): wide regions between 26 and 135 m down. */
 export function dinoAt(p, x, y, z) {
+  if (p.floor) return p.floor.biome === 4 ? 1 : 0;
   const depth = -y;
   if (depth < 26 || depth > 135) return 0;
   const n = dinoNoise(p, x, z);
@@ -588,6 +592,7 @@ export const BIOMES = [
   { id: 'dino', name: 'Dino Caverns', desc: 'huge warm halls of ferns and old bones. Something big is breathing.', tint: [0.03, 0.035, 0.0], fog: [0.01, 0.012, 0.002] },
 ];
 export function biomeAt(p, x, y, z) {
+  if (p.floor) return p.floor.biome || 0;
   const depth = -y;
   if (dinoAt(p, x, y, z) > 0.5) return 4;
   if (depth < 3 || depth > ZONE_DEPTHS[3]) return 0;
@@ -824,6 +829,14 @@ export class ChunkGen {
         if (d2 < 1 && cur !== M.BURROW) vox[vi] = ym < (f.wl ?? f.y - f.r * 0.12) ? f.fluid : 0;
         else if (d2 < 1.25 && f.fluid === M.LAVA && cur && cur < 40) vox[vi] = h3(vx, vy, vz, 5) < 0.5 ? M.MAGMAROCK : M.OBSIDIAN;
         else if (d2 < 1.32 && f.shell && cur === 0 && ym < (f.wl ?? f.y - f.r * 0.12) + 0.2) vox[vi] = f.shell; // seal caves below the waterline
+      } else if (f.kind === 'fill') {
+        // (wave 22, floors) fill the air in a box: a plug of rubble, a warden's seal, a heap over the way down
+        if (cur !== 0 || xm < f.x0 || xm > f.x1 || ym < f.y0 || ym > f.y1 || zm < f.z0 || zm > f.z1) continue;
+        if (f.round) {
+          const ux = (xm - (f.x0 + f.x1) / 2) / ((f.x1 - f.x0) / 2), uz = (zm - (f.z0 + f.z1) / 2) / ((f.z1 - f.z0) / 2), r2 = ux * ux + uz * uz;
+          if (r2 > 1 || ym > f.y1 - (f.y1 - f.y0) * 0.45 * r2 + (h3(vx >> 1, vy >> 1, vz >> 1, 61) - 0.5) * 0.12) continue;
+        }
+        vox[vi] = f.m;
       } else if (f.kind === 'box' || f.kind === 'mouth') {
         if (xm < f.x0 || xm > f.x1 || ym < f.y0 || ym > f.y1 || zm < f.z0 || zm > f.z1) {
           // the back of the burrow wall at the end of a mouth: a planked door in a timber frame

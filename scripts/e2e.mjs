@@ -212,6 +212,9 @@ await step('down the lift to the mine', async () => {
   await go('deep', { from: 'lift', lift: 'L0' });
   await wait(2500);
   if (await page.evaluate(() => !!window.__game.scene.firstDig?.debug?.on?.())) throw new Error('the lesson came back after it was done');
+  // (wave 22) the mine lift opens on floor 1 of the floors (scripts/floors.mjs plays floors 1 to 5)
+  const f = await page.evaluate(() => window.__game.scene.floor?.n ?? null);
+  if (f !== 1) throw new Error('the mine lift did not open on floor 1: ' + f);
   await shot('03d-mine');
 });
 // headless frames are slow: the deep steps drive the simulation directly with scene.update()
@@ -270,6 +273,29 @@ await step('deep: the radar finds things; no map in the book', async () => {
   await page.evaluate(() => window.__game.ui.closeAllPanels());
   if (b.chapter !== 'quests') throw new Error('openBook("map") did not open the quests: ' + JSON.stringify(b));
   if (b.mapTab) throw new Error('the book still has a Map tab');
+});
+await step('deep: smash a pot, open a chest, down to floor 2', async () => {
+  const r = await page.evaluate(() => {
+    const g = window.__game, s = g.scene, F = s.floor, st = g.state;
+    const gold0 = st.gold, acts = [];
+    const off = st.on('act', (a) => acts.push(a.type));
+    F.debug.smashAll(); F.debug.openAll();
+    for (let k = 0; k < 150; k++) s.update(1 / 30);
+    off();
+    return { gold: st.gold - gold0, acts, info: F.debug.info() };
+  });
+  if (!r.acts.includes('smash') || !(r.gold > 0)) throw new Error('nothing came out of the pots and chests: ' + JSON.stringify(r));
+  await page.evaluate(() => window.__game.scene.floor.debug.descend());
+  for (let i = 0; i < 80 && ((await page.evaluate(() => window.__game.scene.floor?.n ?? 0)) !== 2 || (await page.evaluate(() => window.__game.transitioning))); i++) await wait(250);
+  if ((await page.evaluate(() => window.__game.scene.floor?.n ?? 0)) !== 2) throw new Error('the way down did not lead to floor 2');
+  await wait(1500);
+  await shot('04g-floor-2');
+});
+// the old wild caves (the lessons' world, with the ruins, the dino caverns and the road to town)
+await step('deep: the wild caves', async () => {
+  await go('deep', { from: 'lift', lift: 'L0', wild: true });
+  await wait(1500);
+  if (await page.evaluate(() => !!window.__game.scene.floor)) throw new Error('the wild caves came up as a floor');
 });
 await step('deep: a ruin puzzle opens to treasure', async () => {
   const r = await page.evaluate(async () => {

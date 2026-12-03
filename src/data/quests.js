@@ -115,9 +115,9 @@ const WAY_QUESTS = {
   },
   gate_clay: {
     title: 'The Clay Warden', giver: 'oldstar', kind: 'main',
-    intro: 'There\'s a golem up off the lift stop, 53 m down. Sat on the way down since before me. Its heart\'s what an iron pick wants.',
+    intro: 'There\'s a golem on floor 10. Sat across the way down since before me. Its heart\'s what an iron pick wants.',
     outro: 'Still ticking? Good. Iron goes round it.',
-    steps: [{ id: 'beat', text: 'Beat the Clay Warden', hint: 'A hall up the crawl east of the lift stop, 53 m down. Jump the slam. Hit the glowing seam.', on: { type: 'warden', id: 'clay' }, check: (st) => wardenBeaten(st, 'clay') || bestTier(st) >= 3, where: { warden: 'clay' } }],
+    steps: [{ id: 'beat', text: 'Beat the Clay Warden', hint: 'Floor 10: the lift stops there. Its hall is past the lift, the gate behind it. Jump the slam. Hit the glowing seam.', on: { type: 'warden', id: 'clay' }, check: (st) => wardenBeaten(st, 'clay') || bestTier(st) >= 3, where: { warden: 'clay' } }],
     reward: { gold: 200, sp: 1 }, next: ['way_iron'],
   },
   way_iron: {
@@ -136,9 +136,9 @@ const WAY_QUESTS = {
   },
   gate_grotto: {
     title: 'The Grotto Warden', giver: 'oldstar', kind: 'main',
-    intro: 'Crystal golem, up off the lift stop, 88 m down. Picks bounce off the front. Get behind it.',
+    intro: 'Crystal golem, floor 15. Picks bounce off the front. Get behind it.',
     outro: 'Steel next. Then the heat.',
-    steps: [{ id: 'beat', text: 'Beat the Grotto Warden', hint: 'A hall up the crawl east of the lift stop, 88 m down. Mine the crystal off its back.', on: { type: 'warden', id: 'grotto' }, check: (st) => wardenBeaten(st, 'grotto') || bestTier(st) >= 4, where: { warden: 'grotto' } }],
+    steps: [{ id: 'beat', text: 'Beat the Grotto Warden', hint: 'Floor 15: the lift stops there. Mine the crystal off its back.', on: { type: 'warden', id: 'grotto' }, check: (st) => wardenBeaten(st, 'grotto') || bestTier(st) >= 4, where: { warden: 'grotto' } }],
     reward: { gold: 600, sp: 1 }, next: ['way_steel'],
   },
   way_steel: {

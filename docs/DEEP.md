@@ -219,6 +219,31 @@ Fluids internals (`src/deep/fluids/`):
 - `fx.js`: falls, landing spray and foam, foam on fast flows, steam, drips from wet ceilings (over
   water: a ring; over the damp rock round it: a spatter), bubbles, lava bloops and spits, crumbs.
 
+## Floors (wave 22)
+
+After the lessons the mine is a run of discrete **floors** (Stardew mines with Spelunky room
+templates), not one open cave. `src/data/floors.js` holds the numbers and the save, `src/deep/floors/`
+the rest:
+
+- `rooms.js`: hand-authored 9 x 9 m room templates per role (entry, lift, hall, ore pocket, monster den,
+  secret nook, exit, warden arena), rotated and mirrored. `layout.js` (`makeFloorPlan`) stitches a 3-4 x 3
+  grid of them along a Spelunky-style path with ramped corridors, a side nook behind a rubble plug, and
+  turns the raster into the density field (`floorDensity`) the normal chunk generator meshes. Ore pockets
+  put deposits and vein bands in the pocket's walls; lanterns, glow crystals and the exit's headframe
+  light the way.
+- `FloorRun.js`: the floor at play. Pots and crates to smash, chests that spring open, the den that wakes
+  as you walk in and pays out when cleared, the nook, the way down (a pit under a headframe; walk in or E),
+  loot that pops out as the item's own model and flies to you (`Bodies.spawnGeo`), and the pickup feed
+  (`src/ui/pickupFeed.js`).
+- Five floors per layer, each layer keeps its biome and ore tiers (`floorZone`, `floorDepth`). Floor 1 and
+  every fifth floor is a **checkpoint**: its lift opens and the lift panel lists it (`floorStops`,
+  `state.data.mine`). The wardens are set-piece floors (clay floor 10, grotto floor 15): the way down sits
+  behind a gate that rises once the warden is beaten.
+- Floors are ephemeral: digs are not saved (`DeepWorld.ephemeral`), each day re-rolls them (`floorSeed`).
+  Old saves migrate (`migrateMine`): the deepest lift or beaten warden opens the matching checkpoints.
+- The old open caves still exist for the lessons (`params.wild`, or `?wild=1`).
+- `node scripts/floors.mjs [outDir] [lastFloor]` plays floors 1 to 5 and rides the floor-5 lift.
+
 ## Lifts, building, granular digging (current)
 
 - `plan.lifts`: `{ id, name, x, y, z, zone, depth }` — `L0` "Mine entrance" under the burrow, three

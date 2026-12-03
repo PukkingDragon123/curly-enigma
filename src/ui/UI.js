@@ -30,6 +30,7 @@ import { BuffStrip } from '../cooking/buffs.js';
 import { floatText3D } from '../gfx/text3d.js'; // floating words as voxel text in the world
 import { floatIn, leave, bits } from './floatType.js'; // boxless floating text (toasts, notices, prompts, speech)
 import { keepClear } from './uiSolid.js'; // ...which slides out from under panels and HUD widgets
+import { PickupFeed } from './pickupFeed.js'; // (wave 22) what you just picked up, with counts
 import './hud.css';
 import './backpack.css';
 import './book.css';
@@ -116,6 +117,7 @@ export class UI {
     this.hud = el('div', { class: 'hud' });
     this.overlay = el('div', { class: 'overlay' });
     this.root.append(this.world, this.hud, this.overlay);
+    this.pickups = new PickupFeed(this.hud);
 
     this.status = new Hud(this);
     this.tl = this.status.tl;
@@ -331,6 +333,9 @@ export class UI {
    * the waiting one, at most three wait, and a 'bad' one cuts the current line short. Returns the
    * line's node at once (shown when its turn comes).
    */
+  /** (wave 22) A find reached the pack: the pickup feed (src/ui/pickupFeed.js). */
+  pickup(id, n = 1, o = {}) { this.pickups?.add(id, n, o); }
+
   toast(text, { icon, kind = '', dur = 2600 } = {}) {
     const key = String(text) + '|' + kind;
     const q = (this._toastQ ||= []);

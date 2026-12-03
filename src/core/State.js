@@ -1,5 +1,6 @@
 // Persistent game state + save/load. All gameplay systems read and write through here.
 import { ITEMS, sellPrice, setFindBonus } from '../data/items.js';
+import { migrateMine } from '../data/floors.js';
 import { UPGRADES, MILESTONES, upgradeEffect, milestoneValue } from '../data/upgrades.js';
 import { MECHANICS } from '../data/mechanics.js';
 import { CREATURES } from '../data/creatures.js';
@@ -128,6 +129,8 @@ export class State {
       if (!(d.v >= 3)) { this.data.v = 3; this.data.hunger = 0; this.data.injury = 0; }
       // (wave 22: no Builder's Hammer any more: home/roomSlots.js migrateHome22 takes it out of old saves)
       if (this.data.owned) delete this.data.owned.builder_hammer;
+      // (wave 22) the mine is floors now: the deepest old lift (or a beaten warden) becomes floor checkpoints (data/floors.js)
+      if (!d.mine || !Array.isArray(d.mine.stops)) this.data.mine = migrateMine(this.data);
       for (const k of ['energy', 'maxEnergy', 'hunger', 'injury']) if (!Number.isFinite(this.data[k])) this.data[k] = base[k];
       this.data.energy = clamp(this.data.energy, 0, this.energyCap);
       dropRetired(this.data);

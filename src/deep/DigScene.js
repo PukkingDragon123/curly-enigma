@@ -34,6 +34,10 @@ import { VoxelGrid, meshGridGreedy } from '../gfx/Voxel.js';
 import { clamp, rand, chance, hexToRgb, formatGoldFull, hashStr } from '../core/util.js';
 import { DSPR } from '../ui/deepArt.js';
 import { Build } from './Build.js'; // building part: blocks, ladders, torches, doors, chests; tools that break them
+import { FloorRun } from './floors/FloorRun.js'; // (wave 22) the mine's floors: rooms, loot, the way down
+import { floorSeed } from './floors/layout.js';
+import { liftFloor, floorZone, floorName, layerName, FLOOR_MAX } from '../data/floors.js';
+import { wardenBeaten } from '../data/way.js';
 
 import { TOOL_KINDS, HOTBAR_N, hotbarOf, heldItem, hotStack } from '../core/hotbar.js';
 import { startEating, glowLayer } from '../cooking/eating.js'; // (wave 16) the first-person bite sequence
@@ -95,15 +99,29 @@ export default class DigScene extends Scene {
     if (from === 'home' && !deep.tunnels.some((m) => m.wall === wall && Math.abs(m.t - t) < 0.9)) deep.tunnels.push({ wall, t });
     liftState(st);
     this.lastMouth = { wall, t };
+    // (wave 22) the mine is floors now (floors/layout.js): a lift to the mine (or a drop from the floor
+    // above) comes to a floor; only Old Star's lesson (and ?wild / params.wild) still opens the old caves
+    const wild = params.wild || /[?&]wild=1/.test(location.search) || !st.flag('prologue');
+    const floorN = params.floor ? clamp(+params.floor, 1, FLOOR_MAX) : !wild && (from === 'lift' || from === 'town') ? (liftFloor(params.lift) || 1) : null;
+    this.floorN = floorN;
+    const wopts = floorN ? { W, D, floor: floorN, sealed: true } : { W, D };
+    if (floorN) {
+      const fw = floorN === 10 ? 'clay' : floorN === 15 ? 'grotto' : null;
+      wopts.sealed = !(fw && wardenBeaten(st, fw));
+    }
+    const wseed = floorN ? floorSeed(deep.seed, floorN, d.day || 1) : deep.seed;
+    const wtunnels = floorN ? [] : deep.tunnels;
     // generate and mesh chunks (and prop models) in workers (?workers=0 keeps it all on the main
     // thread); they start first: one of them builds the plan and hands it over, so the main thread
     // doesn't build it too
     let pool = null;
     if (!/[?&]workers=0/.test(location.search)) {
-      try { pool = new ChunkPool({ seed: deep.seed, opts: { W, D }, tunnels: deep.tunnels.map((m) => ({ wall: m.wall, t: m.t })) }); } catch (err) { pool = null; }
+      try { pool = new ChunkPool({ seed: wseed, opts: wopts, tunnels: wtunnels.map((m) => ({ wall: m.wall, t: m.t })) }); } catch (err) { pool = null; }
     }
     const plan0 = pool ? await pool.plan() : null;
-    this.world = new DeepWorld({ seed: deep.seed, W, D, tunnels: deep.tunnels, plan: plan0 });
+    this.world = new DeepWorld({ ...wopts, seed: wseed, tunnels: wtunnels, plan: plan0 });
+    // the radar's inked cells: a floor keeps its own (it's gone when you leave)
+    this.explored = floorN ? {} : deep.explored;
     this.world.pool = pool;
     this.scene.background = new THREE.Color(0x030203);
     this.fov = g.gfx?.get('fov') ?? 74; // (the Field of view setting, src/core/graphics.js)
@@ -143,7 +161,17 @@ export default class DigScene extends Scene {
     // arriving by lift: step out of its cage (the open side faces +z)
     const liftId = from === 'lift' ? params.lift || 'L0' : from === 'town' ? 's' + clamp(+params.station || 0, 0, 5) : null;
     const lift = liftId && this.world.plan.lifts.find((l) => l.id === liftId);
-    if (from === 'fall' && this.world.plan.prologue) {
+    const FA = floorN && this.world.plan.floor.arrive;
+    if (FA && !this.world.plan.lifts.length) {
+      // down the rope ladder from the floor above
+      pl.pos.set(FA.x, FA.y + 0.05, FA.z);
+      pl.yaw = FA.yaw ?? Math.PI;
+    } else if (floorN && this.world.plan.lifts.length) {
+      const L = this.world.plan.lifts[0];
+      pl.pos.set(L.x, L.y + 0.02, L.z);
+      pl.yaw = Math.PI;
+      this.lastLift = L;
+    } else if (from === 'fall' && this.world.plan.prologue) {
       const P = this.world.plan.prologue;
       pl.pos.set(P.x, P.y + 0.05, P.z);
       pl.yaw = 0;
@@ -213,6 +241,12 @@ export default class DigScene extends Scene {
     }
     // (wave 21) the wardens by the lift stops (Wardens.js)
     try { this.wardens = this.enemies ? new Wardens(this) : null; } catch (e) { console.warn('wardens failed', e); this.wardens = null; }
+    // (wave 22) a floor: its rooms' things, the den, the way down (floors/FloorRun.js)
+    this.floor = null;
+    if (floorN) {
+      if (this.enemies) this.enemies.floorMode = true;
+      try { this.floor = new FloorRun(this); this.debug.floor = this.floor.debug; } catch (e) { console.warn('floor failed', e); this.floor = null; }
+    }
     // (wave 16) every plant can be plucked, and salt, comb, nests, bushes, pods and roots grow among them
     this.harvest = null;
     // (no hitches when chunks load) every plant model's first variant is built in a worker now,
@@ -431,6 +465,7 @@ export default class DigScene extends Scene {
     if (this.explosives) this.events(this.explosives.update(dt, { player: pl, eye: pl.eye(), time: this.time }));
     if (this.props) this.props.update(dt, { player: pl, eye: pl.eye(), time: this.time });
     if (this.ruins) this.events(this.ruins.update(dt, { player: pl, eye: pl.eye(), time: this.time }));
+    if (this.floor) this.events(this.floor.update(dt));
     if (this.traders) this.events(this.traders.update(dt, { player: pl, eye: pl.eye(), time: this.time, busy }));
     if (this.vegetation) this.events(this.vegetation.update(dt, { player: pl, eye: pl.eye(), time: this.time, busy }));
     this.harvest?.update(dt, pl.eye());
@@ -546,7 +581,7 @@ export default class DigScene extends Scene {
     const reach = hit ? Math.min(REACH, hit.dist + 0.05) : REACH;
     // something to pick or catch (props' plants, critters) comes first (unless it's behind a tame raptor)
     const near = this.useReach(eye, f, reach);
-    const use = this.clumps?.target(eye, f, near) || this.traders?.target?.(eye, f, near) || this.ruins?.target?.(eye, f, near) || this.builder?.target?.(eye, f, near) || this.props?.target?.(eye, f, near) || this.harvest?.target(eye, f, near) || this.enemies?.catchTest?.(eye, f, reach);
+    const use = this.floor?.target(eye, f, near) || this.clumps?.target(eye, f, near) || this.traders?.target?.(eye, f, near) || this.ruins?.target?.(eye, f, near) || this.builder?.target?.(eye, f, near) || this.props?.target?.(eye, f, near) || this.harvest?.target(eye, f, near) || this.enemies?.catchTest?.(eye, f, reach);
     if (use) { ui.setCrosshair({ visible: true, kind: 'use', label: use.label }); return; }
     const foe = this.enemies?.hitTest(eye, f, reach);
     if (foe) { ui.setCrosshair(foe.passive ? { visible: true, kind: 'rock', label: foe.constructor.info?.name || '' } : { visible: true, kind: 'enemy' }); return; }
@@ -710,6 +745,11 @@ export default class DigScene extends Scene {
         this.energy(0.3);
         return;
       }
+    }
+    if (this.floor && it) { // (wave 22) a pot or a crate in front of the rock takes the blow
+      const eye = this.player.eye(), f = this.player.forward();
+      const r = this.floor.strike(eye, f, hit ? Math.min(REACH, hit.dist + 0.05) : REACH, power);
+      if (r) { this.events(r); this.kick.set(-0.014 * power, (Math.random() - 0.5) * 0.012, 0); if (this.vm) this.vm.impact('pick', 0.9); this.energy(0.2); return; }
     }
     if (this.harvest && it) { // (wave 16) a salt outcrop in front of the rock takes the blow
       const eye = this.player.eye(), f = this.player.forward();
@@ -1286,7 +1326,7 @@ export default class DigScene extends Scene {
   }
 
   popOre(f, out) {
-    if (this.clumps) {
+    if (this.clumps && !this.floor) {
       // the ore comes out wrapped in its rock: pick it up, chip it clean, bag it
       this.audio.play('ore_free');
       for (let k = 0; k < 6; k++) this.fx.glints(f.d.x, f.d.y, f.d.z);
@@ -1311,6 +1351,13 @@ export default class DigScene extends Scene {
 
   collect(p) {
     const st = this.state;
+    if (p.gold) {
+      // (wave 22) coins out of a pot, a chest or a den
+      st.addGold(p.gold, 'loot');
+      this.audio.play('coins', { vol: 0.55, pitch: 0.95 + Math.random() * 0.15 });
+      this.game.ui.pickup ? this.game.ui.pickup(null, p.gold, { gold: true }) : this.game.ui.toast(`+ <b>${p.gold} g</b>`, { kind: 'good' });
+      return;
+    }
     const it = ITEMS[p.id];
     if (!it) return;
     const counts = it.cat === 'mineral' || it.cat === 'gem';
@@ -1331,7 +1378,8 @@ export default class DigScene extends Scene {
     const cat = it.cat === 'gem' ? 'gem' : it.cat === 'mineral' ? 'mineral' : it.cat === 'plant' ? 'plant' : null;
     if (cat) st.discover(cat, p.id);
     this.act(it.cat === 'gem' ? 'gem' : it.cat === 'mineral' ? 'ore' : it.cat === 'plant' || it.cat === 'ingredient' ? 'forage' : 'loot', { id: p.id, q: p.q, pristine: !!p.p });
-    this.game.ui.toast(`+ <b>${it.name}</b>${it.q ? ` ${p.q ?? 100}%` : ''}${p.p ? ' · <b>pristine</b>' : ''}`, { icon: iconURL(p.id), kind: 'good' });
+    if (this.game.ui.pickup) this.game.ui.pickup(p.id, 1, { q: it.q ? p.q ?? 100 : undefined, p: !!p.p }); // (wave 22) the pickup feed: at once, with a count
+    else this.game.ui.toast(`+ <b>${it.name}</b>${it.q ? ` ${p.q ?? 100}%` : ''}${p.p ? ' · <b>pristine</b>' : ''}`, { icon: iconURL(p.id), kind: 'good' });
     this.showBag();
     this.updateHotbar();
   }
@@ -1577,7 +1625,7 @@ export default class DigScene extends Scene {
       if (pr) { this.events(pr); return; }
       const cl = this.clumps?.use(eye, f, near);
       if (cl) { this.events(cl); return; }
-      for (const mod of [this.traders, this.ruins, this.builder]) { // builder: doors, chests, the workbench
+      for (const mod of [this.floor, this.traders, this.ruins, this.builder]) { // builder: doors, chests, the workbench
         const r = mod?.use?.(eye, f, near);
         if (r) { this.events(Array.isArray(r) ? r : [r]); if (this.vm) this.vm.impact('none', 0.3); return; }
       }
@@ -1727,6 +1775,7 @@ export default class DigScene extends Scene {
   }
 
   goHome(wall, t) {
+    if (this.floor) { this.leave('home', { from: 'lift' }); return; } // (wave 22) out of the floors: the lift brings you up
     this.leave('home', { from: 'tunnel', wall, t });
   }
   /** Radar's "Head home": back to the burrow by the tunnel we came out of. */
@@ -1735,6 +1784,14 @@ export default class DigScene extends Scene {
     this.say('home', `<b>${this.trip}</b> finds home`, 'good', 1);
     this.goHome(this.lastMouth.wall, this.lastMouth.t);
   }
+  /** (wave 22) Down the ladder to floor n (FloorRun's way down): a quick fade, the next floor fresh. */
+  descend(n) {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.state.data.stats.floors = (this.state.data.stats.floors || 0) + 1;
+    this.game.goto('deep', { from: 'floor', floor: n }, { transition: 'fade', dur: 0.4, color: 0x0a0605 });
+  }
+
   leave(scene, params, opts = { transition: 'fade' }) {
     if (this.leaving) return;
     this.leaving = true;
@@ -1762,7 +1819,7 @@ export default class DigScene extends Scene {
 
   explore() {
     const pl = this.player, w = this.world;
-    const ex = this.deep.explored;
+    const ex = this.explored;
     const cx = Math.floor(pl.pos.x), cy = Math.floor(pl.pos.y + 0.4), cz = Math.floor(pl.pos.z);
     let fresh = 0;
     const R = Math.round(3 * (this.state.skill?.('ink') || 1)); // cave sense inks more around you
@@ -1788,7 +1845,7 @@ export default class DigScene extends Scene {
 
   /** Data for the radar (see docs/DEEP.md). */
   radar(o = {}) {
-    const pl = this.player, plan = this.world.plan, ex = this.deep.explored;
+    const pl = this.player, plan = this.world.plan, ex = this.explored;
     const size = o.survey ? 160 : 48, cell = 1, half = size / 2;
     const px = Math.floor(pl.pos.x), pz = Math.floor(pl.pos.z), py = o.survey && o.y !== undefined ? Math.floor(o.y) : Math.floor(pl.pos.y + 0.4);
     // the explored grid only changes when the mole moves a cell or inks new ones (the radar asks 10× a second)
@@ -1805,8 +1862,10 @@ export default class DigScene extends Scene {
       if (!o.survey) this.radarGrid = { k: gk, data };
     }
     const markers = [];
-    markers.push({ kind: 'home', x: this.W / 2, y: 1, z: this.D / 2, label: 'Home' });
-    markers.push({ kind: 'town', x: plan.town.x, y: plan.town.y, z: plan.town.z, label: 'Deep Town' });
+    if (!this.floor) {
+      markers.push({ kind: 'home', x: this.W / 2, y: 1, z: this.D / 2, label: 'Home' });
+      markers.push({ kind: 'town', x: plan.town.x, y: plan.town.y, z: plan.town.z, label: 'Deep Town' });
+    } else markers.push(...this.floor.radarMarkers(pl.pos));
     // lifts: known ones by name, unknown ones nearby as a faint signal to dig toward
     const known = new Set(liftState(this.state).map((l) => l.id));
     for (const L of plan.lifts) {
@@ -2017,7 +2076,8 @@ export default class DigScene extends Scene {
     const depth = Math.max(0, -pl.pos.y);
     const bio = this.biome ? ' · ' + BIOMES[this.biome].name : '';
     const f = st.bagFill?.();
-    this.game.ui.setDepth(`<b>${Math.floor(depth)} m</b><br>${ZONES[zoneAt(depth)].name}${bio}<br>Bag ${f ? `${f.used}/${f.slots}` : `${this.trip}/${st.bagCapacity()}`}`);
+    const where = this.floorN ? `<b>${floorName(this.floorN)}</b> · ${Math.floor(depth)} m<br>${layerName(this.floorN)}${bio}` : `<b>${Math.floor(depth)} m</b><br>${ZONES[zoneAt(depth)].name}${bio}`;
+    this.game.ui.setDepth(`${where}<br>Bag ${f ? `${f.used}/${f.slots}` : `${this.trip}/${st.bagCapacity()}`}`);
     if (this.slotName === 'drill') this.game.ui.setHotbarMeter?.(hotbarOf(this.state).indexOf('drill'), this.drillHeat);
   }
 
@@ -2043,6 +2103,7 @@ export default class DigScene extends Scene {
     const st = this.state;
     for (const b of this.bodies?.list || []) {
       const p = b.pickup, it = p && ITEMS[p.id];
+      if (p?.gold) { b.pickup = null; st.addGold(p.gold, 'loot'); continue; }
       if (!it) continue;
       b.pickup = null;
       st.addItem(p.id, { ...(it.q ? { q: p.q, p: p.p } : {}), spill: true });
@@ -2071,6 +2132,7 @@ export default class DigScene extends Scene {
     this.firstDig?.dispose?.();
     this.explosives?.dispose?.();
     this.ruins?.dispose?.();
+    this.floor?.dispose?.();
     this.traders?.dispose?.();
     this.vegetation?.dispose?.();
     this.builder?.dispose?.();

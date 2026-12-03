@@ -52,7 +52,9 @@ export class DeepWorld {
     this.depositState = new Map(); // deposit id → { taken, hits, q }
     this.onChange = null; // (chunk) → void
     this.genCount = 0;
-    this.loadEdits();
+    // (wave 22) a floor of the mine is fresh every visit: nothing dug there is kept
+    this.ephemeral = !!opts.floor;
+    if (!this.ephemeral) this.loadEdits();
   }
 
   // ------------------------------------------------------------ chunks
@@ -316,6 +318,7 @@ export class DeepWorld {
   }
 
   saveEdits() {
+    if (this.ephemeral) { this.editsDirty = false; return; }
     if (!this.editsDirty) return;
     const edits = {};
     // run-length encoded per chunk (dug tunnels are long runs of air along x)

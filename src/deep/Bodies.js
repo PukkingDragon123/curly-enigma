@@ -30,6 +30,8 @@ export class Bodies {
    * lies still once settled), crumble (bursts on its first hard landing: hooks.crumble(b, speed)).
    */
   spawn(voxels, opts = {}) {
+    // (wave 22) a ready model (loot: the item's own 3D model, shared): opts.geo at opts.at [x, y, z] (m)
+    if (opts.geo) return this.spawnGeo(opts);
     const n = voxels.length;
     if (!n) return null;
     let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9, sx = 0, sy = 0, sz = 0;
@@ -59,6 +61,26 @@ export class Bodies {
       float: !!opts.float, mat: opts.mat ?? null, // Fluids: wood floats, rock sinks
       stay: opts.stay ?? 0.6, crumble: !!opts.crumble, color: voxels[0].c,
     };
+    return this.push(b);
+  }
+
+  /** A body from a shared geometry (not disposed with it): opts { geo, at, r, vel, spin, pickup, glow, bounce }. */
+  spawnGeo(opts) {
+    const mesh = new THREE.Mesh(opts.geo, opts.glow ? this.glowMat : this.mat);
+    mesh.layers.enable(LAYER_OUTLINE);
+    const pos = new THREE.Vector3(...opts.at);
+    mesh.position.copy(pos);
+    this.root.add(mesh);
+    const b = {
+      mesh, pos, vel: new THREE.Vector3(...(opts.vel || [0, 0, 0])), rot: new THREE.Euler(0, Math.random() * 6.28, 0),
+      spin: new THREE.Vector3(...(opts.spin || [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6])),
+      r: opts.r ?? 0.07, n: 1, t: 0, life: opts.life ?? 3, rest: 0, dying: 0, pickup: opts.pickup || null, bounce: opts.bounce ?? 0.4,
+      float: false, mat: null, stay: opts.stay ?? 0.6, crumble: false, color: 0xffffff, shared: true, sq: 0,
+    };
+    return this.push(b);
+  }
+
+  push(b) {
     this.list.push(b);
     // too many: the oldest debris makes way (a find is never dropped: if only finds are left, the
     // oldest goes straight into the pack)
@@ -76,7 +98,7 @@ export class Bodies {
     const i = this.list.indexOf(b);
     if (i >= 0) this.list.splice(i, 1);
     this.root.remove(b.mesh);
-    b.mesh.geometry.dispose();
+    if (!b.shared) b.mesh.geometry.dispose();
     if (!quiet && this.hooks.gone) this.hooks.gone(b);
   }
 
@@ -127,6 +149,7 @@ export class Bodies {
         const sp = Math.abs(v.y);
         if (v.y < 0 && sp > 2 && this.hooks.tick) this.hooks.tick(b, sp);
         if (b.crumble && v.y < 0 && sp > 1.2 && b.t > 0.08) { this.kill(b, true); this.hooks.crumble?.(b, sp); continue; }
+        if (b.pickup && v.y < 0 && sp > 1.2) b.sq = 1; // (wave 22) a find lands with a squash
         v.y = v.y < 0 && sp * b.bounce > 0.8 ? sp * b.bounce : 0;
         v.x *= 0.6; v.z *= 0.6;
         b.spin.multiplyScalar(0.5);
@@ -147,6 +170,7 @@ export class Bodies {
       b.rot.x += b.spin.x * dt; b.rot.y += b.spin.y * dt; b.rot.z += b.spin.z * dt;
       b.mesh.position.copy(p);
       b.mesh.rotation.copy(b.rot);
+      if (b.sq > 0) { b.sq = Math.max(0, b.sq - dt * 5); const k = Math.sin(b.sq * Math.PI) * b.sq; b.mesh.scale.set(1 + k * 0.45, 1 - k * 0.5, 1 + k * 0.45); }
       if (!b.pickup && b.dying <= 0 && (b.rest > b.stay || (b.t > b.life + b.stay && b.rest <= 0) || b.t > b.life + b.stay + 3)) b.dying = 0.3;
       if (b.pickup && b.dying <= 0 && b.t > 6) b.dying = 0.3;
     }
